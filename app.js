@@ -1,0 +1,301 @@
+"use strict";
+
+const departments = ["Hành chính", "Kế toán", "Công nghệ thông tin", "Vận hành"];
+const categories = ["Thiết bị công nghệ", "Thiết bị văn phòng", "Phương tiện", "Máy móc"];
+const labels = { overview: "Tổng quan", assets: "Tài sản cố định", movements: "Biến động", reports: "Khấu hao và báo cáo" };
+const kinds = { increase: "Ghi tăng", transfer: "Điều chuyển", decrease: "Ghi giảm", liquidation: "Thanh lý" };
+const storageKey = "sotaisan-interview-demo-v1";
+const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+const currentMonth = today.slice(0, 7);
+const number = new Intl.NumberFormat("vi-VN");
+const screen = document.querySelector("#screen");
+const entry = document.querySelector("#entry");
+const notice = document.querySelector("#notice");
+let assets = load();
+let search = "";
+let month = offsetMonth(currentMonth, -1);
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+
+function offsetMonth(value, offset) {
+  const [y,m] = value.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + offset, 1)).toISOString().slice(0, 7);
+}
+
+function dateLabel(value) { return value.split("-").reverse().join("/"); }
+function monthLabel(value) { return value.split("-").reverse().join("/"); }
+function money(value) { return number.format(value); }
+
+function seed() {
+  const start = offsetMonth(currentMonth, -5);
+  const sample = [
+    ["Máy chủ Dell PowerEdge", 220000000, 2, 0, 36],
+    ["Máy in Canon imageRUNNER", 48000000, 0, 1, 60],
+    ["Xe tải Isuzu QKR", 685000000, 3, 2, 96],
+    ["Máy phát điện công nghiệp", 318000000, 3, 3, 84],
+    ["Máy trạm HP Z4 G5", 78000000, 2, 0, 36],
+    ["Bộ nội thất phòng họp", 85000000, 0, 1, 60]
+  ];
+  const result = sample.map(([name,cost,dept,category,life], i) => {
+    const date = offsetMonth(start, Math.floor(i / 2)) + "-01";
+    const id = "TS-00" + (i+1);
+    return { id, name, cost, dept, category, life, residual: 0, date,
+      events: [{ kind: "increase", date, target: dept, document: "GT-00" + (i+1), note: "Dữ liệu minh họa" }] };
+  });
+  result[1].events.push({kind:"transfer", date:offsetMonth(currentMonth,-1)+"-11", from:0, target:1, document:"DC-001", note:"Bàn giao cho phòng kế toán"});
+  result[5].events.push({kind:"liquidation",date:currentMonth+"-01",from:0,proceeds:10000000,document:"TL-001",note:"Thay thế nội thất"});
+  return result;
+}
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (Array.isArray(saved)) return saved;
+  } catch { /* Storage can be unavailable in private browsers. */ }
+  return seed();
+}
+
+function save() {
+  try { localStorage.setItem(storageKey, JSON.stringify(assets)); }
+  catch { /* The demo remains usable for this session. */ }
+}
+
+function exitEvent(asset) { return asset.events.find(event => event.kind === "decrease" || event.kind === "liquidation"); }
+function locationAt(asset, exclusive) {
+  return asset.events.reduce((dept, event) => event.date < exclusive && event.kind === "transfer" ? event.target : dept, asset.dept);
+}
+function calendarPosition(date) {
+  const [year, mon, day] = date.split("-").map(Number);
+  return year * 12 + mon - 1 + (day - 1) / new Date(Date.UTC(year,mon,0)).getUTCDate();
+}
+function accrued(asset, until) {
+  const end = exitEvent(asset)?.date;
+  const cutoff = end && end < until ? end : until;
+  const basis = asset.cost - asset.residual;
+  const months = calendarPosition(cutoff) - calendarPosition(asset.date);
+  return Math.round(Math.min(basis, Math.max(0, basis * months / asset.life)));
+}
+
+function allocations(period) {
+  const first = period + "-01";
+  const last = offsetMonth(period, 1) + "-01";
+  return assets.flatMap(asset => {
+    const splits = asset.events.filter(event => event.kind === "transfer" && event.date >= first && event.date < last);
+    let start = first;
+    let dept = locationAt(asset, first);
+    const amounts = new Map();
+    for (const end of [...splits, { date: last }]) {
+      const amount = accrued(asset, end.date) - accrued(asset, start);
+      amounts.set(dept, (amounts.get(dept) || 0) + amount);
+      start = end.date;
+      dept = end.target;
+    }
+    return [...amounts].filter(([, amount]) => amount > 0).map(([department, amount]) => ({asset, department, amount}));
+  });
+}
+
+function movements() {
+  return assets.flatMap(asset => asset.events.map(event => ({ asset, ...event })))
+    .sort((a,b) => b.date.localeCompare(a.date));
+}
+
+function toast(message) {
+  notice.innerHTML = '<div class="notice notice-success">' + escapeHtml(message) + '</div>';
+}
+
+function heading(title, description, controls = "") {
+  return '<header class="page-heading"><div><h1>'+title+'</h1><p>'+description+'</p></div>'+controls+'</header>';
+}
+
+function rowTable(headers, rows) {
+  if (!rows.length) return '<div class="empty-state">Chưa có dòng phù hợp.</div>';
+  return '<div class="table-responsive"><table class="data-table"><thead><tr>' +
+    headers.map(label => '<th scope="col">'+label+'</th>').join("") + '</tr></thead><tbody>' +
+    rows.map(row => '<tr>'+row.map(cell => '<td>'+cell+'</td>').join("")+'</tr>').join("") +
+    '</tbody></table></div>';
+}
+
+function movementTable(events) {
+  return rowTable(["Ngày chứng từ","Tài sản","Nghiệp vụ","Bộ phận","Chứng từ","Thu thanh lý"], events.map(event => [
+    dateLabel(event.date), escapeHtml(event.asset.name), '<span class="tag '+event.kind+'">'+kinds[event.kind]+'</span>',
+    event.kind === "transfer" ? departments[event.from]+" → "+departments[event.target] : departments[event.target ?? event.from],
+    escapeHtml(event.document), event.kind === "liquidation" ? money(event.proceeds) : "—"
+  ]));
+}
+
+function summary() {
+  const active = assets.filter(asset => !exitEvent(asset));
+  const cost = active.reduce((total, asset) => total + asset.cost, 0);
+  const depreciation = active.reduce((total, asset) => total + accrued(asset, currentMonth+"-01"), 0);
+  const cards = [["Tổng tài sản",assets.length],["Tổng nguyên giá",cost],["Khấu hao lũy kế kỳ trước",depreciation],["Giá trị còn lại",cost-depreciation]];
+  const bars = departments.map((dept, index) => [dept, active.filter(asset => locationAt(asset, "9999-01-01") === index).length]);
+  const scale = Math.max(1, ...bars.map(([,count]) => count));
+  return '<section class="dashboard-hero demo-hero"><div class="hero-copy"><div class="hero-date">'+dateLabel(today)+'</div><h1>Tổng quan tài sản</h1><p>Theo dõi chứng từ, khấu hao và giá trị còn lại của tài sản cố định.</p></div><div class="hero-orbit" aria-hidden="true"><div class="orbit-ring"></div><div class="orbit-tile">◈</div></div><button class="btn btn-hero hero-actions" data-action="increase">Ghi tăng tài sản</button></section>' +
+    '<section class="stats-grid">'+cards.map(([title,value], index) => '<article class="stat-card"><div class="stat-heading">'+title+'</div><strong class="stat-value">'+money(value)+'</strong><small>'+(index === 0 ? active.length+' tài sản đang quản lý' : 'Tài sản đang quản lý · VND')+'</small></article>').join("")+'</section>' +
+    '<div class="demo-cards"><article class="panel"><h2>Hồ sơ tài sản</h2><p>Thử ghi tăng bằng một chứng từ mới.</p><a class="text-link" href="#assets">Mở sổ tài sản</a></article><article class="panel"><h2>Điều chuyển và thanh lý</h2><p>Đổi bộ phận nhận hoặc ghi giảm tài sản mẫu.</p><a class="text-link" href="#movements">Xem lịch sử</a></article><article class="panel"><h2>Báo cáo theo kỳ</h2><p>Xem khấu hao phân bổ và tải bảng Excel.</p><a class="text-link" href="#reports">Mở báo cáo</a></article></div>' +
+    '<div class="dashboard-grid"><section class="panel"><div class="panel-heading"><h2>Biến động gần đây</h2></div>'+movementTable(movements().slice(0,5))+'</section><section class="panel"><div class="panel-heading"><h2>Tài sản theo bộ phận</h2></div><div class="demo-chart">'+
+    bars.map(([dept,count])=>'<div><span>'+dept+'</span><i style="width:'+100*count/scale+'%"></i><strong>'+count+'</strong></div>').join("")+'</div></section></div>';
+}
+
+function assetRows() {
+  const query = search.trim().toLocaleLowerCase("vi");
+  return rowTable(["Tài sản","Bộ phận","Nguyên giá (VND)","Giá trị còn lại (VND)","Trạng thái","Thao tác"],
+    assets.filter(asset => (asset.id+" "+asset.name).toLocaleLowerCase("vi").includes(query)).map(asset => {
+      const exit = exitEvent(asset);
+      const id = escapeHtml(asset.id);
+      const controls = exit ? "—" : '<div class="button-group"><button class="btn btn-outline btn-sm" data-action="transfer" data-id="'+id+'">Điều chuyển</button><button class="btn btn-outline btn-sm" data-action="decrease" data-id="'+id+'">Ghi giảm</button><button class="btn btn-outline btn-sm" data-action="liquidation" data-id="'+id+'">Thanh lý</button></div>';
+      return ["<strong>"+escapeHtml(asset.name)+"</strong><small class='cell-sub'>"+id+" · "+categories[asset.category]+"</small>", departments[locationAt(asset,"9999-01-01")], money(asset.cost),
+        money(asset.cost-accrued(asset,exit?.date ?? currentMonth+"-01")), '<span class="tag '+(exit?.kind ?? "increase")+'">'+(exit ? kinds[exit.kind] : "Đang sử dụng")+'</span>',controls];
+    }));
+}
+
+function assetScreen() {
+  return heading("Tài sản cố định","Tra cứu nguyên giá, bộ phận và tình trạng tài sản.",'<button class="btn btn-primary" data-action="increase">Ghi tăng tài sản</button>') +
+    '<section class="panel"><div class="demo-toolbar"><label class="field"><span>Tìm theo tên hoặc mã</span><input id="search" class="form-control" type="search" value="'+escapeHtml(search)+'" placeholder="VD: Máy chủ"></label></div><div id="asset-rows">'+assetRows()+'</div></section>';
+}
+
+function reportScreen() {
+  const rows = allocations(month);
+  const total = rows.reduce((sum,row) => sum+row.amount, 0);
+  const closedLabel = month === currentMonth ? "Dự tính tháng đang mở" : "Dữ liệu minh họa theo kỳ";
+  return heading("Khấu hao và báo cáo","Khấu hao đường thẳng, chia theo số ngày và bộ phận sử dụng.",'<button class="btn btn-primary" data-action="export">Tải Excel .xlsx</button>') +
+    '<section class="panel"><div class="demo-toolbar"><label class="field"><span>Kỳ tính khấu hao</span><input id="month" class="form-control" type="month" min="1900-01" max="'+currentMonth+'" value="'+month+'"></label></div><div class="panel-heading"><div><h2>Bảng phân bổ tháng '+monthLabel(month)+'</h2><p>'+closedLabel+'</p></div></div>' +
+    rowTable(["Mã","Tài sản","Bộ phận","Nguyên giá (VND)","Khấu hao (VND)"], rows.map(({asset,department,amount})=>[escapeHtml(asset.id),escapeHtml(asset.name),departments[department],money(asset.cost),money(amount)])) +
+    '<div class="table-footer"><strong>Tổng kỳ '+monthLabel(month)+'</strong><strong>'+money(total)+' ₫</strong></div></section>';
+}
+
+function render() {
+  const view = location.hash.slice(1);
+  const key = Object.hasOwn(labels, view) ? view : "overview";
+  document.querySelector("#location").textContent = "/ "+labels[key];
+  document.querySelectorAll(".side-nav a").forEach(link => {
+    const active = link.hash === "#"+key;
+    link.classList.toggle("selected", active);
+    if (active) link.setAttribute("aria-current","page"); else link.removeAttribute("aria-current");
+  });
+  if (key === "overview") screen.innerHTML = summary();
+  if (key === "assets") screen.innerHTML = assetScreen();
+  if (key === "movements") screen.innerHTML = heading("Biến động tài sản","Đối chiếu chứng từ ghi tăng, điều chuyển, ghi giảm và thanh lý.") + '<section class="panel">'+movementTable(movements())+'</section>';
+  if (key === "reports") screen.innerHTML = reportScreen();
+}
+
+function options(values, skip = -1) {
+  return values.map((label, index) => index === skip ? "" : '<option value="'+index+'">'+label+'</option>').join("");
+}
+
+function openForm(kind, asset) {
+  if (kind !== "increase" && (!asset || exitEvent(asset))) return;
+  const minimum = asset?.events.at(-1)?.date ?? "1900-01-01";
+  const dateField = '<label class="field"><span>Ngày hiệu lực</span><input class="form-control" name="date" type="date" min="'+minimum+'" max="'+today+'" value="'+today+'" required></label>';
+  const common = dateField+'<label class="field"><span>Số chứng từ</span><input class="form-control" name="document" maxlength="40" required></label>';
+  const details = kind === "increase" ?
+    '<label class="field"><span>Mã tài sản</span><input class="form-control" name="id" placeholder="VD: TS-007" maxlength="30" required></label>'+
+    '<label class="field"><span>Tên tài sản</span><input class="form-control" name="name" maxlength="100" required></label>'+
+    '<label class="field"><span>Nhóm tài sản</span><select class="form-select" name="category">'+options(categories)+'</select></label>'+
+    '<label class="field"><span>Bộ phận sử dụng</span><select class="form-select" name="dept">'+options(departments)+'</select></label>'+
+    '<label class="field"><span>Nguyên giá (VND)</span><input class="form-control" name="cost" type="number" min="1" max="999999999999999" required></label>'+
+    '<label class="field"><span>Số tháng khấu hao</span><input class="form-control" name="life" type="number" value="36" min="1" max="600" required></label>'+
+    '<label class="field"><span>Giá trị thu hồi ước tính (VND)</span><input class="form-control" name="residual" type="number" min="0" value="0" required></label>' :
+    kind === "transfer" ? '<label class="field"><span>Bộ phận nhận</span><select class="form-select" name="target">'+options(departments, locationAt(asset, "9999-01-01"))+'</select></label>' :
+    kind === "liquidation" ? '<label class="field"><span>Thu thanh lý (VND)</span><input class="form-control" name="proceeds" type="number" min="0" max="999999999999999" value="0" required></label>' : "";
+  entry.innerHTML = '<form><div class="form-section"><h2 id="entry-title">'+kinds[kind]+' tài sản</h2>'+
+    (asset ? '<p>'+escapeHtml(asset.name)+'</p>' : '')+'<div class="field-grid">'+details+common+
+    '<label class="field span-all"><span>Diễn giải</span><textarea class="form-control" name="note" rows="2" maxlength="500" '+(kind === "increase" ? "" : "required")+'></textarea></label></div><p class="form-error" role="alert"></p></div><div class="form-actions"><button class="btn btn-outline" type="button" data-action="close">Đóng</button><button class="btn btn-primary" type="submit">Lưu chứng từ</button></div></form>';
+  entry.querySelector("form").addEventListener("submit", event => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    const error = entry.querySelector(".form-error");
+    const transaction = {kind,date:data.date,document:data.document.trim(),note:data.note.trim()};
+    if (!transaction.document || (kind !== "increase" && !transaction.note)) { error.textContent = "Nhập số chứng từ và diễn giải cần thiết."; return; }
+    if (kind === "increase") {
+      const id = data.id.trim().toUpperCase();
+      if (!id || !data.name.trim() || assets.some(item => item.id === id) || +data.residual >= +data.cost) {
+        error.textContent = "Kiểm tra mã tài sản, tên và giá trị thu hồi. Mã phải duy nhất."; return;
+      }
+      transaction.target = +data.dept;
+      assets.push({id,name:data.name.trim(),cost:+data.cost,dept:+data.dept,category:+data.category,life:+data.life,residual:+data.residual,date:data.date,events:[transaction]});
+    } else {
+      transaction.from = locationAt(asset,"9999-01-01");
+      if (kind === "transfer") transaction.target = +data.target;
+      if (kind === "liquidation") transaction.proceeds = +data.proceeds;
+      asset.events.push(transaction);
+    }
+    save();
+    entry.close();
+    location.hash = "assets";
+    render();
+    toast("Đã lưu chứng từ "+transaction.document+".");
+  });
+  entry.showModal();
+}
+
+document.addEventListener("click", event => {
+  const control = event.target.closest("[data-action]");
+  if (!control) return;
+  const action = control.dataset.action;
+  if (action === "close") entry.close();
+  if (action === "reset" && confirm("Khôi phục dữ liệu mẫu trên trình duyệt này?")) { assets = seed(); save(); render(); toast("Đã khôi phục dữ liệu mẫu."); }
+  if (Object.hasOwn(kinds,action)) openForm(action,assets.find(asset => asset.id === control.dataset.id));
+  if (action === "export") exportWorkbook();
+});
+document.addEventListener("input", event => {
+  if (event.target.id === "search") { search = event.target.value; document.querySelector("#asset-rows").innerHTML = assetRows(); }
+});
+document.addEventListener("change", event => {
+  if (event.target.id === "month" && event.target.value && event.target.checkValidity()) { month = event.target.value; render(); }
+});
+window.addEventListener("hashchange", () => { notice.replaceChildren(); render(); });
+
+function exportWorkbook() {
+  const rows = [["Mã tài sản","Tên tài sản","Bộ phận","Nguyên giá (VND)","Khấu hao (VND)"],
+    ...allocations(month).map(({asset,department,amount}) => [asset.id,asset.name,departments[department],asset.cost,amount])];
+  const xml = value => escapeHtml(String(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,""));
+  const sheet = rows.map(row => "<row>"+row.map(cell => typeof cell === "number" ? "<c><v>"+cell+"</v></c>" : '<c t="inlineStr"><is><t>'+xml(cell)+'</t></is></c>').join("")+"</row>").join("");
+  const ss = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const pr = "http://schemas.openxmlformats.org/package/2006/relationships";
+  const files = {
+    "[Content_Types].xml": '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+    "_rels/.rels": '<Relationships xmlns="'+pr+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    "xl/workbook.xml": '<workbook xmlns="'+ss+'" xmlns:r="'+rel+'"><sheets><sheet name="Phân bổ" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    "xl/_rels/workbook.xml.rels": '<Relationships xmlns="'+pr+'"><Relationship Id="rId1" Type="'+rel+'/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    "xl/worksheets/sheet1.xml": '<worksheet xmlns="'+ss+'"><sheetData>'+sheet+'</sheetData></worksheet>'
+  };
+  const url = URL.createObjectURL(zipFiles(files));
+  const link = document.createElement("a");
+  link.href = url; link.download = "phan-bo-khau-hao-"+month+".xlsx";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function zipFiles(files) {
+  const encoder = new TextEncoder();
+  const chunks = [], directory = [];
+  let offset = 0, directoryLength = 0;
+  for (const [name,content] of Object.entries(files)) {
+    const key = encoder.encode(name), bytes = encoder.encode(content);
+    let crc = -1;
+    for (const value of bytes) {
+      crc ^= value;
+      for (let shift = 0; shift < 8; shift++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+    crc = (crc ^ -1) >>> 0;
+    const header = new DataView(new ArrayBuffer(30));
+    header.setUint32(0,0x04034b50,true); header.setUint16(4,20,true);
+    header.setUint32(14,crc,true); header.setUint32(18,bytes.length,true); header.setUint32(22,bytes.length,true); header.setUint16(26,key.length,true);
+    const reference = new DataView(new ArrayBuffer(46));
+    reference.setUint32(0,0x02014b50,true); reference.setUint16(4,20,true); reference.setUint16(6,20,true);
+    reference.setUint32(16,crc,true); reference.setUint32(20,bytes.length,true); reference.setUint32(24,bytes.length,true);
+    reference.setUint16(28,key.length,true); reference.setUint32(42,offset,true);
+    chunks.push(header.buffer,key,bytes); directory.push(reference.buffer,key);
+    offset += 30+key.length+bytes.length; directoryLength += 46+key.length;
+  }
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true); end.setUint16(8,directory.length/2,true); end.setUint16(10,directory.length/2,true);
+  end.setUint32(12,directoryLength,true); end.setUint32(16,offset,true);
+  return new Blob([...chunks,...directory,end.buffer], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+
+render();

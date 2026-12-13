@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Bản trình diễn tương tác của đồ án kế toán tài sản cố định Sổ Tài Sản.">
+  <title>Sổ Tài Sản · Demo kế toán TSCĐ</title>
+  <link rel="stylesheet" href="./bootstrap.min.css">
+  <link rel="stylesheet" href="./site.css">
+  <link rel="stylesheet" href="./demo.css">
+  <script src="./app.js" defer></script>
+</head>
+<body class="workspace">
+  <aside class="sidebar">
+    <a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true">◈</span><span><strong>Sổ Tài Sản</strong><small>KẾ TOÁN TSCĐ</small></span></a>
+    <nav class="side-nav" aria-label="Điều hướng chính">
+      <a class="nav-link" href="#overview">Tổng quan</a>
+      <a class="nav-link" href="#assets">Tài sản cố định</a>
+      <a class="nav-link" href="#movements">Biến động tài sản</a>
+      <a class="nav-link" href="#reports">Khấu hao và báo cáo</a>
+    </nav>
+    <a class="source-link" href="https://github.com/Manhduc18/ketoanTSCD">Mã nguồn ASP.NET Core</a>
+  </aside>
+  <div class="main-shell">
+    <header class="topbar"><strong>Sổ Tài Sản <span id="location"></span></strong><button class="btn btn-outline" type="button" data-action="reset">Đặt lại dữ liệu mẫu</button></header>
+    <main class="content">
+      <div class="demo-note"><strong>Bản demo tương tác</strong><span>Thao tác trên dữ liệu giả lập, được lưu trong trình duyệt này.</span></div>
+      <div id="notice" role="status"></div>
+      <div id="screen"></div>
+    </main>
+  </div>
+  <dialog id="entry" aria-labelledby="entry-title"></dialog>
+  <noscript>Bật JavaScript để sử dụng bản demo tương tác.</noscript>
+</body>
+</html>

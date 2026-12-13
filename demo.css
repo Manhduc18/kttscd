@@ -1,0 +1,40 @@
+.topbar strong { font-size: 14px; }
+#location { margin-left: 8px; color: var(--muted); font-weight: 500; }
+.demo-note { border: 1px solid #e9e0fb; background: #f2edff; padding: 9px 13px; color: #543995; border-radius: 10px; margin-bottom: 16px; display: flex; gap: 7px 12px; flex-wrap: wrap; }
+.source-link { margin: auto 10px 10px; color: #dcd3ff; font-size: 13px; }
+.brand-mark { font-size: 25px; }
+.demo-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 9px; padding: 16px 19px; border-bottom: 1px solid var(--line); }
+.demo-toolbar label { min-width: min(100%, 150px); }
+.demo-toolbar label:first-child { flex: 1; }
+.table-responsive { overflow: auto; }
+.data-table td:last-child { white-space: nowrap; }
+.data-table .button-group { flex-wrap: nowrap; }
+.page-heading { align-items: center; }
+.demo-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; margin: 16px 0; }
+.demo-cards article { padding: 19px; }
+.demo-cards p { margin: 7px 0 0; color: var(--muted); }
+.demo-cards a { margin-top: 10px; }
+.demo-hero { min-height: 155px; }
+.demo-hero .hero-copy p { max-width: 510px; }
+.demo-hero .hero-date { margin-bottom: 3px; }
+.demo-chart { display: grid; gap: 12px; padding: 7px 19px 19px; }
+.demo-chart > div { display: grid; grid-template-columns: minmax(85px, 135px) 1fr auto; align-items: center; gap: 10px; }
+.demo-chart span { color: var(--muted); }
+.demo-chart i { height: 10px; border-radius: 12px; background: linear-gradient(90deg,#7752e5,#ad94ff); max-width: 100%; }
+dialog { width: min(100% - 26px,650px); border: 1px solid var(--line); padding: 0; border-radius: 16px; color: var(--ink); max-height: 92vh; }
+dialog::backdrop { background: #19162988; }
+dialog h2 { margin: 0; font-size: 20px; }
+.form-control, .form-select { width: 100%; padding: 8px 10px; background: white; }
+.form-error { color: #982b49; margin: 10px 0 0; }
+.form-error:empty { display: none; }
+.notice { margin: 0 0 15px; }
+@media(max-width:740px) {
+  .sidebar { position: static; width: 100%; transform: none; padding: 10px 13px; }
+  .sidebar .brand { margin: 0 0 8px; }
+  .side-nav { display: flex; gap: 3px; overflow-x: auto; }
+  .side-nav .nav-link { white-space: nowrap; font-size: 12px; min-height: 33px; padding: 5px 8px; }
+  .source-link { display: none; }
+  #location { display: none; }
+  .demo-cards { grid-template-columns: 1fr; }
+  .demo-chart > div { grid-template-columns: 95px 1fr auto; font-size: 12px; }
+}
