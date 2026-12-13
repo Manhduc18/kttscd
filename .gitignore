@@ -1,0 +1,12 @@
+bin/
+obj/
+.dotnet-local/
+.vs/
+*.user
+*.log
+release/
+*.mdf
+*.ldf
+appsettings.Local.json
+.env
+.env.*
