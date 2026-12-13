@@ -1,0 +1,57 @@
+@model AssetList
+@{
+    ViewData["Title"] = "Tài sản cố định";
+    var categories = (IReadOnlyList<AssetCategory>)ViewBag.Categories;
+    var departments = (IReadOnlyList<Department>)ViewBag.Departments;
+    var query = (string?)ViewBag.Query;
+    var category = (int?)ViewBag.Category;
+    var department = (int?)ViewBag.Department;
+    var status = (string?)ViewBag.Status;
+    var pages = Math.Max(1, (int)Math.Ceiling(Model.Total / (double)Model.PageSize));
+}
+<header class="page-heading">
+    <div><h1>Tài sản cố định</h1><p>Tra cứu hồ sơ, nguyên giá và giá trị còn lại của tài sản.</p></div>
+    @if (User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Accountant))
+    {
+        <a class="btn btn-primary" asp-action="Create"><partial name="_Icon" model="@("plus")" /> Ghi tăng tài sản</a>
+    }
+</header>
+<section class="panel">
+    <form class="filter-bar" method="get" asp-action="Index">
+        <label class="field"><span>Tìm tài sản</span><input class="form-control" name="q" value="@query" placeholder="Mã hoặc tên tài sản" /></label>
+        <label class="field"><span>Nhóm tài sản</span><select class="form-select" name="category"><option value="">Tất cả</option>@foreach (var item in categories) { <option value="@item.Id" selected="@(item.Id == category)">@item.Name</option> }</select></label>
+        <label class="field"><span>Bộ phận</span><select class="form-select" name="department"><option value="">Tất cả</option>@foreach (var item in departments) { <option value="@item.Id" selected="@(item.Id == department)">@item.Name</option> }</select></label>
+        <label class="field"><span>Trạng thái</span><select class="form-select" name="status"><option value="">Đang hoặc đã quản lý</option><option value="active" selected="@(status == "active")">Đang sử dụng</option><option value="complete" selected="@(status == "complete")">Đã khấu hao hết</option><option value="inactive" selected="@(status == "inactive")">Đã ghi giảm / thanh lý</option><option value="voided" selected="@(status == "voided")">Ghi tăng đã hủy</option></select></label>
+        <button class="btn btn-outline" type="submit"><partial name="_Icon" model="@("filter")" /> Lọc</button>
+        @if (query?.Length > 0 || category.HasValue || department.HasValue || status?.Length > 0)
+        { <a class="filter-reset" asp-action="Index">Xóa lọc</a> }
+    </form>
+    @if (Model.Total == 0)
+    {
+        <div class="empty-state"><span class="stat-icon violet"><partial name="_Icon" model="@("box")" /></span><strong>Không tìm thấy tài sản</strong><span>Thử từ khóa khác hoặc điều chỉnh bộ lọc.</span></div>
+    }
+    else
+    {
+        <div class="table-responsive"><table class="data-table">
+            <thead><tr><th scope="col">Mã / Tên tài sản</th><th scope="col">Bộ phận</th><th scope="col">Ngày ghi tăng</th><th scope="col" class="number">Nguyên giá</th><th scope="col" class="number">GT còn lại</th><th scope="col">Trạng thái</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    <td><a class="table-link" asp-action="Details" asp-route-id="@row.Asset.Id">@row.Asset.Name</a><small class="cell-sub">@row.Asset.Code · @row.Asset.Category.Name</small></td>
+                    <td>@row.Asset.Department.Name</td><td class="nowrap">@Ui.Date(row.Asset.StartDate)</td>
+                    <td class="number">@Ui.Money(row.Asset.Cost)</td><td class="number">@Ui.Money(row.Asset.Cost - row.Depreciation)</td>
+                    <td><span class="tag @(row.Asset.EndDate.HasValue || row.Asset.Voided ? "decrease" : "increase")">@Ui.Status(row.Asset, row.Depreciation)</span></td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+        <div class="table-footer">
+            <span>@Model.Total tài sản · Trang @Model.Page / @pages</span>
+            <div class="button-group">
+            @if (Model.Page > 1) { <a class="btn btn-outline btn-sm" asp-route-page="@(Model.Page - 1)" asp-route-q="@query" asp-route-category="@category" asp-route-department="@department" asp-route-status="@status">Trang trước</a> }
+            @if (Model.Page < pages) { <a class="btn btn-outline btn-sm" asp-route-page="@(Model.Page + 1)" asp-route-q="@query" asp-route-category="@category" asp-route-department="@department" asp-route-status="@status">Trang sau</a> }
+            </div>
+        </div>
+    }
+</section>

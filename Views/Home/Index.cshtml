@@ -1,0 +1,97 @@
+@model Dashboard
+@{
+    ViewData["Title"] = "Tổng quan";
+    var writer = User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Accountant);
+    var totalCost = Model.Cost - Model.Depreciation;
+    var stats = new (string Label, string Value, string Note, string Icon, string Accent)[]
+    {
+        ("Tổng tài sản", Ui.Money(Model.Total), $"{Model.Active} tài sản hiện quản lý", "box", "violet"),
+        ("Tổng nguyên giá", Ui.Money(Model.Cost), "Tài sản hiện quản lý · VND", "wallet", "blue"),
+        ("Khấu hao lũy kế", Ui.Money(Model.Depreciation), "Theo các kỳ đã chốt · VND", "down", "amber"),
+        ("Giá trị còn lại", Ui.Money(totalCost), "Tài sản hiện quản lý · VND", "pulse", "mint")
+    };
+    var maximum = Math.Max(1_000_000m, Model.Months.Max(x => x.Amount));
+    var step = Math.Pow(10, Math.Floor(Math.Log10((double)maximum)));
+    var chartMax = (decimal)(Math.Ceiling((double)maximum / step) * step);
+    var palette = new[] { "#7454e8", "#15a98d", "#f6a84c", "#5f8ff3", "#dc6aaf", "#8e98b1" };
+    var groups = Model.Groups.Count <= 6 ? Model.Groups.ToList() : Model.Groups.Take(5)
+        .Append(new GroupPoint("Nhóm khác", Model.Groups.Skip(5).Sum(x => x.Count))).ToList();
+    var offset = 0m;
+    var segments = new List<string>();
+    for (var i = 0; i < groups.Count; i++)
+    {
+        var end = offset + (decimal)groups[i].Count / Model.Active * 100;
+        segments.Add(FormattableString.Invariant($"{palette[i]} {offset:0.####}% {end:0.####}%"));
+        offset = end;
+    }
+    var donut = segments.Count == 0 ? "#eeedf5" : $"conic-gradient({string.Join(", ", segments)})";
+}
+<section class="dashboard-hero">
+    <div class="hero-copy">
+        <div class="hero-date"><partial name="_Icon" model="@("calendar")" /> @Ui.Date(Ui.Today)</div>
+        <h1>Tổng quan tài sản</h1>
+        <p>Theo dõi tài sản, biến động và khấu hao trong một sổ.</p>
+    </div>
+    <div class="hero-orbit" aria-hidden="true"><div class="orbit-ring"></div><div class="orbit-tile"><partial name="_Icon" model="@("logo")" /></div><i></i><b></b></div>
+    <div class="hero-actions">
+        @if (writer)
+        {
+            <a class="btn btn-hero" asp-controller="Assets" asp-action="Create"><partial name="_Icon" model="@("plus")" /> Ghi tăng tài sản</a>
+        }
+        else
+        {
+            <a class="btn btn-hero" asp-controller="Assets" asp-action="Index">Xem tài sản <partial name="_Icon" model="@("arrow")" /></a>
+        }
+    </div>
+</section>
+<section class="stats-grid" aria-label="Chỉ số tài sản">
+    @foreach (var stat in stats)
+    {
+        <article class="stat-card">
+            <div class="stat-heading"><span class="stat-icon @stat.Accent"><partial name="_Icon" model="stat.Icon" /></span><span>@stat.Label</span></div>
+            <strong class="stat-value">@stat.Value</strong>
+            <small>@stat.Note</small>
+        </article>
+    }
+</section>
+<div class="dashboard-grid">
+    <section class="panel chart-panel">
+        <div class="panel-heading"><div><h2>Khấu hao theo tháng</h2><p>Chi phí đã chốt trong 6 tháng gần nhất</p></div><a class="text-link" asp-controller="Depreciation" asp-action="Index">Xem kỳ <partial name="_Icon" model="@("arrow")" /></a></div>
+        <div class="bar-chart" role="img" aria-label="@string.Join("; ", Model.Months.Select(x => $"{Ui.MonthLabel(x.Month)}: {Ui.Money(x.Amount)} đồng"))">
+            <div class="chart-scale" aria-hidden="true">
+                @for (var tick = 4; tick >= 0; tick--)
+                {
+                    var value = chartMax * tick / 4;
+                    <span>@(value == 0 ? "0" : $"{(value / 1_000_000m).ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))} tr")</span>
+                }
+            </div>
+            <div class="chart-main" aria-hidden="true">
+                <div class="chart-bars">
+                    @foreach (var point in Model.Months)
+                    {
+                        var height = FormattableString.Invariant($"{point.Amount / chartMax * 100:0.###}%");
+                        <div class="chart-column"><div class="chart-bar" style="--bar-height:@height" title="@Ui.MonthLabel(point.Month) · @Ui.Money(point.Amount) ₫"></div></div>
+                    }
+                </div>
+                <div class="chart-months">@foreach (var point in Model.Months) { <span>T@(point.Month.Month)</span> }</div>
+            </div>
+        </div>
+    </section>
+    <section class="panel mix-panel">
+        <div class="panel-heading"><div><h2>Cơ cấu tài sản</h2><p>Theo nhóm tài sản hiện quản lý</p></div></div>
+        <div class="mix-content">
+            <div class="donut" style="--donut:@donut"><div><strong>@Model.Active</strong><small>Tài sản</small></div></div>
+            <div class="legend">
+                @for (var i = 0; i < groups.Count; i++)
+                {
+                    <div><i style="--dot:@palette[i]"></i><span>@groups[i].Name</span><strong>@groups[i].Count</strong></div>
+                }
+                @if (groups.Count == 0) { <span>Chưa có tài sản đang quản lý.</span> }
+            </div>
+        </div>
+    </section>
+</div>
+<section class="panel activity-panel">
+    <div class="panel-heading"><div><h2>Biến động gần đây</h2><p>Chứng từ ghi nhận trên sổ tài sản</p></div><a class="text-link" asp-controller="Movements" asp-action="Index">Xem tất cả <partial name="_Icon" model="@("arrow")" /></a></div>
+    <partial name="_Movements" model="Model.Recent" />
+</section>

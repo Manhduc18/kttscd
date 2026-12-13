@@ -1,0 +1,18 @@
+@model StaffInput
+@{
+    ViewData["Title"] = Model.Id == 0 ? "Thêm người dùng" : "Chỉnh sửa người dùng";
+}
+<a class="back-link" asp-action="Index"><partial name="_Icon" model="@("back")" /> Người dùng</a>
+<header class="page-heading"><div><h1>@ViewData["Title"]</h1><p>Thiết lập vai trò và trạng thái truy cập.</p></div></header>
+<form class="panel form-panel" asp-action="UserForm" method="post">
+    <input asp-for="Id" type="hidden" />
+    <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+    <div class="form-section"><div class="field-grid">
+        <label class="field"><span>Họ tên</span><input asp-for="DisplayName" class="form-control" maxlength="100" required /><span asp-validation-for="DisplayName"></span></label>
+        <label class="field"><span>Tên đăng nhập</span><input asp-for="Username" class="form-control" minlength="3" maxlength="60" required /><span asp-validation-for="Username"></span></label>
+        <label class="field"><span>Vai trò</span><select asp-for="Role" class="form-select">@foreach (var role in Roles.All) { <option value="@role">@Roles.Label(role)</option> }</select><span asp-validation-for="Role"></span></label>
+        <label class="field"><span>@(Model.Id == 0 ? "Mật khẩu" : "Mật khẩu mới")</span><input asp-for="Password" class="form-control" autocomplete="new-password" minlength="10" maxlength="128" required="@(Model.Id == 0)" /><small>@(Model.Id == 0 ? "Ít nhất 10 ký tự." : "Bỏ trống để giữ mật khẩu hiện tại.")</small><span asp-validation-for="Password"></span></label>
+        <label class="form-check span-all"><input asp-for="Active" class="form-check-input" /><span class="form-check-label">Cho phép đăng nhập</span></label>
+    </div></div>
+    <div class="form-actions"><a class="btn btn-outline" asp-action="Index">Hủy</a><button class="btn btn-primary" type="submit">Lưu người dùng</button></div>
+</form>

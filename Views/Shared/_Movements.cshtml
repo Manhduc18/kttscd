@@ -1,0 +1,23 @@
+@model IReadOnlyList<Movement>
+@if (Model.Count == 0)
+{
+    <div class="empty-state"><span class="stat-icon violet"><partial name="_Icon" model="@("swap")" /></span><strong>Chưa có biến động</strong><span>Chứng từ phù hợp sẽ xuất hiện tại đây.</span></div>
+}
+else
+{
+    <div class="table-responsive"><table class="data-table">
+        <thead><tr><th scope="col">Ngày chứng từ</th><th scope="col">Tài sản</th><th scope="col">Nghiệp vụ</th><th scope="col">Bộ phận</th><th scope="col">Số chứng từ</th></tr></thead>
+        <tbody>
+        @foreach (var entry in Model)
+        {
+            <tr>
+                <td class="nowrap">@Ui.Date(entry.Date)</td>
+                <td><a class="table-link" asp-controller="Assets" asp-action="Details" asp-route-id="@entry.AssetId">@entry.Asset.Name</a><small class="cell-sub">@entry.Asset.Code</small></td>
+                <td><span class="tag @entry.Kind.ToString().ToLowerInvariant()">@Ui.Kind(entry.Kind)</span>@if (entry.Void != null) { <small class="cell-sub">Đã hủy</small> }</td>
+                <td>@(entry.Kind == MovementKind.Transfer ? $"{entry.FromDepartment?.Name} → {entry.ToDepartment?.Name}" : (entry.ToDepartment ?? entry.FromDepartment)?.Name)</td>
+                <td class="muted">@entry.Document</td>
+            </tr>
+        }
+        </tbody>
+    </table></div>
+}

@@ -1,0 +1,95 @@
+@model DepreciationView
+@{
+    ViewData["Title"] = "Khấu hao";
+    var writer = User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Accountant);
+    var selectedMonth = Model.Month.ToString("yyyy-MM");
+    var canPost = !Model.Posted && Model.Next == Model.Month && Model.Month < Ui.Month(Ui.Today);
+    var groups = Model.Rows.GroupBy(x => new { x.Department.Id, x.Department.Code, x.Department.Name })
+        .OrderBy(x => x.Key.Code).ToList();
+}
+<header class="page-heading"><div><h1>Khấu hao tài sản</h1><p>Tính khấu hao đường thẳng và phân bổ theo bộ phận sử dụng.</p></div>
+    @if (Model.Posted)
+    {
+        <a class="btn btn-outline" asp-controller="Reports" asp-action="Export" asp-route-type="allocation" asp-route-from="@selectedMonth" asp-route-to="@selectedMonth"><partial name="_Icon" model="@("export")" /> Xuất Excel</a>
+    }
+</header>
+<section class="panel section-gap">
+    <form class="filter-bar" method="get" asp-action="Index">
+        <label class="field"><span>Kỳ khấu hao</span><input class="form-control" name="period" type="month" min="1900-01" max="@Ui.Today.ToString("yyyy-MM")" value="@selectedMonth" required /></label>
+        <button class="btn btn-outline" type="submit">Xem kỳ</button>
+        @if (Model.Next is { } next && next != Model.Month) { <a class="filter-reset" asp-route-period="@next.ToString("yyyy-MM")">Tới kỳ kế tiếp</a> }
+    </form>
+    <div class="panel-heading">
+        <div><h2>Kỳ @Ui.MonthLabel(Model.Month)</h2><p>@(Model.Posted ? "Số liệu đã ghi sổ" : Model.Next == Model.Month ? "Số liệu dự tính trước khi chốt" : "Chưa có số liệu cho kỳ đã chọn")</p></div>
+        <span class="tag @(Model.Posted ? "increase" : "transfer")">@(Model.Posted ? "Đã chốt" : "Chưa chốt")</span>
+    </div>
+    @if (Model.Rows.Count > 0)
+    {
+        <div class="table-responsive"><table class="data-table">
+            <thead><tr><th>Tài sản</th><th>Bộ phận phân bổ</th><th class="number">Nguyên giá (VND)</th><th class="number">Khấu hao (VND)</th></tr></thead>
+            <tbody>@foreach (var row in Model.Rows)
+            {
+                <tr><td><a class="table-link" asp-controller="Assets" asp-action="Details" asp-route-id="@row.AssetId">@row.Asset.Name</a><small class="cell-sub">@row.Asset.Code</small></td><td>@row.Department.Code · @row.Department.Name</td><td class="number">@Ui.Money(row.Asset.Cost)</td><td class="number">@Ui.Money(row.Amount)</td></tr>
+            }</tbody>
+            <tfoot><tr><th colspan="3">Tổng khấu hao</th><td class="number">@Ui.Money(Model.Rows.Sum(x => x.Amount))</td></tr></tfoot>
+        </table></div>
+    }
+    else { <div class="empty-state">Chưa có dòng phân bổ trong kỳ này.</div> }
+    @if (writer && canPost)
+    {
+        <form asp-action="Post" method="post" class="table-footer" data-confirm="Chốt kỳ @Ui.MonthLabel(Model.Month)? Sau khi chốt, chứng từ thuộc kỳ này sẽ bị khóa.">
+            <input type="hidden" name="period" value="@selectedMonth" /><span>Chốt kỳ sẽ khóa chứng từ của kỳ này.</span>
+            <button class="btn btn-primary" type="submit"><partial name="_Icon" model="@("lock")" /> Chốt khấu hao</button>
+        </form>
+    }
+    else if (Model.Next == Model.Month && Model.Month >= Ui.Month(Ui.Today))
+    {
+        <div class="table-footer">Có thể chốt kỳ sau khi tháng kết thúc.</div>
+    }
+    @if (User.IsInRole(Roles.Admin) && Model.Posted && Model.Periods.FirstOrDefault()?.Month == Model.Month)
+    {
+        <details class="catalog-form">
+            <summary>Mở lại kỳ để điều chỉnh</summary>
+            <form class="catalog-form" asp-action="Reopen" method="post" data-confirm="Mở lại kỳ @Ui.MonthLabel(Model.Month)? Số liệu cũ sẽ được lưu trong nhật ký và loại khỏi báo cáo đã chốt.">
+                <input type="hidden" name="period" value="@selectedMonth" />
+                <label class="field"><span>Lý do mở lại kỳ</span><input class="form-control" name="reason" maxlength="500" required /></label>
+                <button class="btn btn-outline" type="submit">Mở lại kỳ</button>
+            </form>
+        </details>
+    }
+</section>
+<div class="dashboard-grid">
+    <section class="panel">
+        <div class="panel-heading"><h2>Phân bổ theo bộ phận</h2></div>
+        @if (groups.Count == 0) { <div class="empty-state">Chưa có số liệu phân bổ.</div> }
+        else
+        {
+            <div class="table-responsive"><table class="data-table"><thead><tr><th>Bộ phận</th><th class="number">Khấu hao (VND)</th></tr></thead><tbody>
+            @foreach (var group in groups) { <tr><td>@group.Key.Code · @group.Key.Name</td><td class="number">@Ui.Money(group.Sum(x => x.Amount))</td></tr> }
+            </tbody></table></div>
+        }
+    </section>
+    <section class="panel">
+        <div class="panel-heading"><h2>Lịch sử chốt kỳ</h2></div>
+        @if (Model.Periods.Count == 0) { <div class="empty-state">Chưa chốt kỳ nào.</div> }
+        else
+        {
+            <div class="table-responsive"><table class="data-table"><thead><tr><th>Kỳ</th><th>Người chốt</th><th>Ngày chốt</th></tr></thead><tbody>
+            @foreach (var period in Model.Periods.Take(12))
+            { <tr><td><a class="table-link" asp-route-period="@period.Month.ToString("yyyy-MM")">@Ui.MonthLabel(period.Month)</a></td><td>@period.Operator</td><td>@Ui.Date(DateOnly.FromDateTime(period.PostedUtc.AddHours(7)))</td></tr> }
+            </tbody></table></div>
+        }
+    </section>
+</div>
+@if (Model.Reopenings.Count > 0)
+{
+    <section class="panel section-gap">
+        <div class="panel-heading"><h2>Nhật ký mở lại kỳ @Ui.MonthLabel(Model.Month)</h2></div>
+        <div class="table-responsive"><table class="data-table"><thead><tr><th>Ngày mở lại</th><th>Người thực hiện</th><th>Lý do</th><th>Bản chốt cũ</th></tr></thead>
+            <tbody>@foreach (var item in Model.Reopenings)
+            {
+                <tr><td>@Ui.Date(DateOnly.FromDateTime(item.CreatedUtc.AddHours(7)))</td><td>@item.Operator</td><td>@item.Reason</td>
+                <td>@if (User.IsInRole(Roles.Admin)) { <a class="table-link" asp-action="Snapshot" asp-route-id="@item.Id">Tải bản lưu</a> }</td></tr>
+            }</tbody></table></div>
+    </section>
+}

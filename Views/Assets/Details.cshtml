@@ -1,0 +1,79 @@
+@model Asset
+@{
+    ViewData["Title"] = Model.Code;
+    var accumulated = Model.Allocations.Sum(x => x.Amount);
+    var authorized = User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Accountant);
+    var writer = authorized && !Model.Voided && !Model.EndDate.HasValue;
+    var lastClosed = (DateOnly?)ViewBag.LastClosed;
+    var prior = Model.Movements.Where(x => x.Void == null).OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).FirstOrDefault();
+    var canVoid = authorized && prior is not null && (!lastClosed.HasValue || Ui.Month(prior.Date) > lastClosed.Value);
+    var pending = SoTaiSan.Services.Ledger.EstimateUnpostedAtExit(Model, lastClosed, accumulated);
+}
+<a class="back-link" asp-action="Index"><partial name="_Icon" model="@("back")" /> Tài sản cố định</a>
+<header class="page-heading">
+    <div><div class="detail-label">@Model.Code <span class="tag @(Model.EndDate.HasValue || Model.Voided ? "decrease" : "increase")">@Ui.Status(Model, accumulated)</span></div><h1>@Model.Name</h1><p>@Model.Category.Name · @Model.Department.Code · @Model.Department.Name</p></div>
+    @if (writer)
+    {
+        <div class="button-group">
+            <a class="btn btn-primary" asp-controller="Movements" asp-action="Create" asp-route-id="@Model.Id" asp-route-kind="Transfer"><partial name="_Icon" model="@("swap")" /> Điều chuyển</a>
+            <a class="btn btn-outline" asp-controller="Movements" asp-action="Create" asp-route-id="@Model.Id" asp-route-kind="Decrease">Ghi giảm</a>
+            <a class="btn btn-outline" asp-controller="Movements" asp-action="Create" asp-route-id="@Model.Id" asp-route-kind="Liquidation">Thanh lý</a>
+        </div>
+    }
+</header>
+<div class="stats-grid three-stats">
+    <article class="stat-card"><div class="stat-heading"><span class="stat-icon violet"><partial name="_Icon" model="@("wallet")" /></span> Nguyên giá</div><strong class="stat-value">@Ui.Money(Model.Cost)</strong><small>VND</small></article>
+    <article class="stat-card"><div class="stat-heading"><span class="stat-icon amber"><partial name="_Icon" model="@("down")" /></span> Khấu hao lũy kế đã chốt</div><strong class="stat-value">@Ui.Money(accumulated)</strong><small>VND</small></article>
+    <article class="stat-card">
+        <div class="stat-heading"><span class="stat-icon mint"><partial name="_Icon" model="@("pulse")" /></span> @(Model.EndDate.HasValue ? "Giá trị tại ngày ghi giảm" : "Giá trị còn lại theo kỳ đã chốt")</div>
+        <strong class="stat-value">@Ui.Money(Model.Cost - accumulated - pending)</strong>
+        <small>@(pending > 0 ? "VND · Dự tính đến ngày ghi giảm" : "VND")</small>
+    </article>
+</div>
+@if (Model.EndDate.HasValue)
+{
+    <div class="notice notice-context"><partial name="_Icon" model="@("info")" /> Khấu hao chưa chốt đến ngày ghi giảm: @Ui.Money(pending) ₫. Giá trị còn lại theo kỳ đã chốt: @Ui.Money(Model.Cost - accumulated) ₫.</div>
+}
+<section class="panel section-gap">
+    <div class="panel-heading"><h2>Thông tin khấu hao</h2></div>
+    <dl class="detail-grid">
+        <div><dt>Ngày ghi tăng</dt><dd>@Ui.Date(Model.StartDate)</dd></div>
+        <div><dt>Ngày đưa vào sử dụng</dt><dd>@Ui.Date(Model.InServiceDate ?? Model.StartDate)</dd></div>
+        <div><dt>Ngày ghi giảm</dt><dd>@(Model.EndDate.HasValue ? Ui.Date(Model.EndDate.Value) : "—")</dd></div>
+        <div><dt>Thời gian sử dụng</dt><dd>@Model.UsefulMonths tháng</dd></div>
+        <div><dt>Giá trị thu hồi ước tính</dt><dd>@Ui.Money(Model.Residual) ₫</dd></div>
+        @if (Model.Origin.Length > 0) { <div><dt>Nước sản xuất</dt><dd>@Model.Origin</dd></div> }
+    </dl>
+</section>
+<section class="panel section-gap">
+    <div class="panel-heading"><h2>Lịch sử chứng từ</h2></div>
+    <div class="table-responsive"><table class="data-table">
+        <thead><tr><th>Ngày hiệu lực</th><th>Nghiệp vụ</th><th>Chứng từ</th><th>Bộ phận</th><th>Người ghi</th><th>Diễn giải</th><th class="number">Thu thanh lý</th></tr></thead>
+        <tbody>@foreach (var entry in Model.Movements.OrderByDescending(x => x.Date).ThenByDescending(x => x.Id))
+        {
+            <tr><td class="nowrap">@Ui.Date(entry.Date)</td><td><span class="tag @entry.Kind.ToString().ToLowerInvariant()">@Ui.Kind(entry.Kind)</span>@if (entry.Void != null) { <small class="cell-sub">Đã hủy</small> }</td><td>@entry.Document @if (entry.DocumentDate is { } d) { <small class="cell-sub">@Ui.Date(d)</small> }</td><td>@(entry.Kind == MovementKind.Transfer ? $"{entry.FromDepartment?.Code} → {entry.ToDepartment?.Code}" : (entry.ToDepartment ?? entry.FromDepartment)?.Code)</td><td>@entry.Operator</td><td>@entry.Note @if (entry.Void is { } correction) { <small class="cell-sub">Hủy bởi @correction.Operator · @Ui.Date(DateOnly.FromDateTime(correction.CreatedUtc.AddHours(7)))</small><strong>@correction.Reason</strong> }</td><td class="number">@(entry.Kind == MovementKind.Liquidation ? Ui.Money(entry.Proceeds) : "—")</td></tr>
+        }</tbody>
+    </table></div>
+    @if (prior is not null && canVoid)
+    {
+        <details class="catalog-form">
+            <summary>Hủy hiệu lực chứng từ @prior.Document</summary>
+            <form class="catalog-form" asp-controller="Movements" asp-action="Void" method="post" data-confirm="Hủy hiệu lực chứng từ @prior.Document và giữ lại bản gốc trong lịch sử?">
+                <input type="hidden" name="assetId" value="@Model.Id" /><input type="hidden" name="movementId" value="@prior.Id" />
+                <label class="field"><span>Lý do hủy</span><input class="form-control" name="reason" maxlength="500" required /></label>
+                <button class="btn btn-outline" type="submit">Hủy hiệu lực chứng từ</button>
+            </form>
+        </details>
+    }
+</section>
+<section class="panel section-gap">
+    <div class="panel-heading"><h2>Khấu hao đã phân bổ</h2></div>
+    @if (Model.Allocations.Count == 0) { <div class="empty-state">Chưa có khấu hao đã chốt cho tài sản này.</div> }
+    else
+    {
+        <div class="table-responsive"><table class="data-table"><thead><tr><th>Kỳ</th><th>Bộ phận</th><th class="number">Khấu hao (VND)</th></tr></thead>
+            <tbody>@foreach (var row in Model.Allocations.OrderByDescending(x => x.Month).ThenBy(x => x.Department.Name))
+            { <tr><td>@Ui.MonthLabel(row.Month)</td><td>@row.Department.Code · @row.Department.Name</td><td class="number">@Ui.Money(row.Amount)</td></tr> }</tbody>
+        </table></div>
+    }
+</section>

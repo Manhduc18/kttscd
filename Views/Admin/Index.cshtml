@@ -1,0 +1,26 @@
+@using System.Security.Claims
+@model IReadOnlyList<StaffAccount>
+@{
+    ViewData["Title"] = "Người dùng";
+    var own = User.FindFirstValue(ClaimTypes.NameIdentifier);
+}
+<header class="page-heading"><div><h1>Người dùng</h1><p>Quản lý tài khoản và quyền truy cập sổ tài sản.</p></div><a class="btn btn-primary" asp-action="UserForm"><partial name="_Icon" model="@("plus")" /> Thêm người dùng</a></header>
+<section class="panel">
+    <div class="table-responsive"><table class="data-table">
+        <thead><tr><th>Họ tên</th><th>Tên đăng nhập</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+        <tbody>
+        @foreach (var account in Model)
+        {
+            <tr><td><strong>@account.DisplayName</strong></td><td>@account.Username</td><td>@Roles.Label(account.Role)</td>
+                <td><span class="tag @(account.Active ? "increase" : "decrease")">@(account.Active ? "Đang hoạt động" : "Đã khóa")</span></td>
+                <td>@if (account.Id.ToString() == own) { <a class="table-link" asp-controller="Account" asp-action="Password">Đổi mật khẩu</a> } else { <a class="table-link" asp-action="UserForm" asp-route-id="@account.Id">Chỉnh sửa</a> }</td>
+            </tr>
+        }
+        </tbody>
+    </table></div>
+</section>
+<div class="permissions-grid">
+    <article class="panel role-card"><span class="stat-icon violet"><partial name="_Icon" model="@("shield")" /></span><h2>Quản trị viên</h2><p>Điều hành nghiệp vụ, quản lý danh mục, tài khoản và phân quyền.</p></article>
+    <article class="panel role-card"><span class="stat-icon blue"><partial name="_Icon" model="@("chart")" /></span><h2>Kế toán</h2><p>Lập chứng từ, chốt khấu hao, xem báo cáo và xuất Excel.</p></article>
+    <article class="panel role-card"><span class="stat-icon mint"><partial name="_Icon" model="@("file")" /></span><h2>Người xem</h2><p>Tra cứu tài sản và chứng từ, xem kỳ khấu hao, báo cáo và xuất Excel.</p></article>
+</div>
