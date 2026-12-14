@@ -17,6 +17,8 @@ let search = "";
 let month = offsetMonth(currentMonth, -1);
 let report = "allocation";
 let reportDepartment = "";
+let dashboardPeriod = month;
+let dashboardDepartment = "";
 let assetStatus = "current";
 let assetDepartment = "";
 let assetCategory = "";
@@ -101,25 +103,8 @@ function movementTable(events, concise = false) {
 }
 
 function summary() {
-  const registered = assets.filter(asset => !demoLedger.voided(asset));
-  const active = registered.filter(asset => !exitEvent(asset));
-  const cost = active.reduce((total, asset) => total + asset.cost, 0);
-  const depreciation = active.reduce((total, asset) => total + demoLedger.posted(ledger, asset.key), 0);
-  const cards = [["Tổng tài sản",registered.length],["Tổng nguyên giá",cost],["Khấu hao lũy kế đã chốt",depreciation],["Giá trị còn lại đã chốt",cost-depreciation]];
-  const bars = departments.map((dept, index) => [dept, active.filter(asset => locationAt(asset, "9999-01-01") === index).length]);
-  const scale = Math.max(1, ...bars.map(([,count]) => count));
-  const trend = ledger.periods.slice(-6).map(period => [monthLabel(period.month),period.rows.reduce((sum,row)=>sum+row.amount,0)]);
-  const trendScale = Math.max(1,...trend.map(([,amount])=>amount));
-  const primary = demoAuth.can("write") ? '<button class="btn btn-primary" data-action="increase">Ghi tăng tài sản</button>' :
-    '<a class="btn btn-primary" href="#assets">Tra cứu tài sản</a>';
-  const last = demoLedger.latest(ledger);
-  const description = 'Ngày xem '+dateLabel(today)+(last ? ' · Kỳ đã chốt gần nhất '+monthLabel(last) : '');
-  return heading("Tổng quan tài sản",description,primary)+
-    '<section class="stats-grid">'+cards.map(([title,value], index) => '<article class="stat-card"><div class="stat-heading">'+title+'</div><strong class="stat-value">'+money(value)+'</strong><small>'+(index === 0 ? active.length+' tài sản đang quản lý' : 'VND · tài sản đang quản lý')+'</small></article>').join("")+'</section>' +
-    '<div class="dashboard-grid"><section class="panel"><div class="panel-heading"><h2>Biến động gần đây</h2><a class="text-link" href="#movements">Xem chứng từ</a></div>'+movementTable(movements().slice(0,6),true)+'</section><section class="panel"><div class="panel-heading"><h2>Tài sản theo bộ phận</h2></div><div class="demo-chart">'+
-    bars.map(([dept,count])=>'<div><span>'+dept+'</span><i style="width:'+100*count/scale+'%"></i><strong>'+count+'</strong></div>').join("")+'</div></section></div>'+
-    '<section class="panel section-gap"><div class="panel-heading"><div><h2>Khấu hao theo kỳ</h2><p>Chi phí phân bổ trong 6 kỳ đã chốt gần nhất</p></div><a class="text-link" href="#reports">Xem báo cáo</a></div>'+
-    (trend.length ? '<div class="demo-chart trend-chart">'+trend.map(([label,amount])=>'<div><span>'+label+'</span><i style="width:'+100*amount/trendScale+'%"></i><strong>'+money(amount)+' ₫</strong></div>').join("")+'</div>' : '<div class="empty-state">Chưa có kỳ đã chốt.</div>')+'</section>';
+  return demoDashboard.render({ledger,period:dashboardPeriod,department:dashboardDepartment,current:currentMonth,
+    today,departments,writer:demoAuth.can("write")});
 }
 
 function searchText(value) {
@@ -443,6 +428,7 @@ document.addEventListener("click", event => {
     demoAuth.reset(); ledger = demoSamples.create(currentMonth,today); assets = ledger.assets;
     month = offsetMonth(currentMonth,-1); report = "allocation"; reportDepartment = ""; assetStatus = "current"; search = "";
     assetDepartment = ""; assetCategory = ""; assetPage = 1;
+    dashboardPeriod = month; dashboardDepartment = "";
     save(); render(); toast("Đã khôi phục tài sản, các kỳ và vai trò mẫu.");
   }
   if (Object.hasOwn(kinds,action)) openForm(action,assets.find(asset => asset.key === control.dataset.id));
@@ -451,6 +437,10 @@ document.addEventListener("click", event => {
     document.querySelector("#asset-rows").innerHTML = assetRows();
   }
   if (action === "report-type" && Object.hasOwn(reportNames,control.dataset.report)) { report = control.dataset.report; render(); }
+  if (action === "dashboard-report" && Object.hasOwn(reportNames,control.dataset.report)) {
+    month = control.dataset.period; report = control.dataset.report; reportDepartment = dashboardDepartment;
+    location.hash = "reports";
+  }
   if (action === "post-period" && demoAuth.can("write") && month === demoLedger.next(ledger) && month < currentMonth &&
       confirm("Chốt tháng "+monthLabel(month)+"? Các chứng từ của kỳ sẽ được khóa.")) {
     if (demoLedger.close(ledger,month,currentMonth,demoAuth.current().username)) {
@@ -500,6 +490,8 @@ document.addEventListener("input", event => {
 });
 document.addEventListener("change", event => {
   if (event.target.id === "month" && event.target.value && event.target.checkValidity()) { month = event.target.value; render(); }
+  if (event.target.id === "dashboard-period" && event.target.value && event.target.checkValidity()) { dashboardPeriod = event.target.value; render(); }
+  if (event.target.id === "dashboard-department") { dashboardDepartment = event.target.value; render(); }
   if (event.target.id === "asset-status") { assetStatus = event.target.value; assetPage = 1; render(); }
   if (event.target.id === "asset-department") { assetDepartment = event.target.value; assetPage = 1; render(); }
   if (event.target.id === "asset-category") { assetCategory = event.target.value; assetPage = 1; render(); }
