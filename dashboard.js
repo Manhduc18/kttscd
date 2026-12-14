@@ -118,6 +118,29 @@ const demoDashboard = (() => {
     return '<svg class="accounting-chart" viewBox="0 0 512 174" role="img" aria-label="Biểu đồ cột so sánh nguyên giá ghi tăng và ghi giảm trong 6 kỳ.">'+chartGrid(limit,points,x)+bars+'</svg>';
   }
 
+  const departmentColors = ["#28577d","#477698","#648caa","#87a4bc","#a6bbcf","#bdcedd","#d4e0eb","#e5ecf2"];
+
+  function compositionChart(rows, total) {
+    if (!total) return '<div class="empty-state">Chưa có tài sản trong phạm vi lọc.</div>';
+    let offset = 0;
+    const shares = rows.filter(row=>row.cost>0).sort((a,b)=>b.cost-a.cost).map((row,index)=>{
+      const share = 100*row.cost/total;
+      const segment = {row,share,offset,color:departmentColors[index%departmentColors.length]};
+      offset += share;
+      return segment;
+    });
+    const segments = shares.map(({share,offset,color})=>
+      '<circle cx="70" cy="70" r="55" pathLength="100" fill="none" stroke="'+color+'" stroke-width="14" stroke-dasharray="'+
+      share+' '+(100-share)+'" stroke-dashoffset="'+(-offset)+'" transform="rotate(-90 70 70)"/>').join("");
+    const labels = shares.map(({row,share,color})=>
+      '<li title="'+money(row.cost)+' VND"><i aria-hidden="true" style="background:'+color+'"></i><span>'+escapeHtml(row.name)+
+      '</span><strong>'+chartNumber.format(share)+'%</strong></li>').join("");
+    return '<div class="dashboard-composition"><svg viewBox="0 0 140 140" aria-hidden="true">'+segments+
+      '<text x="70" y="68" class="composition-total" text-anchor="middle">'+compact(total)+'</text>'+
+      '<text x="70" y="86" class="composition-unit" text-anchor="middle">VND</text></svg>'+
+      '<ul aria-label="Tỷ trọng theo bộ phận">'+labels+'</ul></div>';
+  }
+
   function metric(label, current, previous, units, note = "") {
     const delta = current-previous;
     const change = delta === 0 ? "Không đổi so với kỳ trước" :
@@ -145,12 +168,6 @@ const demoDashboard = (() => {
       metric("Giá trị còn lại",active.book,previous.book,"₫","VND · theo khấu hao đã chốt")+
       metric("Chi phí khấu hao trong kỳ",active.depreciation,previous.depreciation,"₫",data.closed ? "VND · đã chốt" : "VND · dự tính cả kỳ")+'</section>';
     const table = active.rows.map(row=>[escapeHtml(row.name),money(row.count),money(row.cost),money(row.book),money(row.depreciation)]);
-    const composition = active.rows.filter(row=>row.cost>0).sort((a,b)=>b.cost-a.cost);
-    const departmentChart = composition.length ? '<div class="department-bars">'+composition.map(row=>{
-      const scale = Math.round(row.cost/active.cost*1000)/10;
-      return '<div class="department-row"><span>'+escapeHtml(row.name)+'</span><span class="department-track"><i style="width:'+scale+'%"></i></span>'+
-        '<strong title="'+money(row.cost)+' VND">'+chartNumber.format(scale)+'%</strong></div>';
-    }).join("")+'</div>' : '<div class="empty-state">Chưa có tài sản trong phạm vi lọc.</div>';
     const exact = rowTable(["Kỳ","Khấu hao (VND)","Ghi tăng (VND)","Ghi giảm (VND)","Trạng thái"],data.comparisons.map(point=>[
       monthLabel(point.month),money(point.depreciation),money(point.increase),money(point.decrease),point.posted ? "Đã chốt" : point.hasData ? "Dự tính" : "Chưa có dữ liệu"
     ]),[1,2,3]);
@@ -162,13 +179,13 @@ const demoDashboard = (() => {
       countCards+next+
       '<div class="dashboard-visuals"><section class="panel"><div class="panel-heading"><div><h2>Chi phí khấu hao theo kỳ</h2><p>6 tháng đến kỳ đã chọn · VND</p></div></div>'+
       '<div class="chart-content">'+depreciationChart(data.comparisons)+'<div class="chart-legend"><span><i class="legend-line"></i>Đã chốt</span><span><i class="legend-line provisional"></i>Dự tính</span></div></div></section>'+
-      '<section class="panel"><div class="panel-heading"><div><h2>Ghi tăng và ghi giảm</h2><p>So sánh nguyên giá phát sinh · VND</p></div></div>'+
-      '<div class="chart-content">'+movementChart(data.comparisons)+'<div class="chart-legend"><span><i class="legend-fill"></i>Ghi tăng</span><span><i class="legend-fill decrease"></i>Ghi giảm</span></div></div></section></div>'+
-      '<details class="panel dashboard-compare"><summary>Xem số liệu so sánh 6 kỳ</summary>'+exact+'</details>'+
-      '<div class="dashboard-detail"><section class="panel"><div class="panel-heading"><div><h2>Chi tiết theo bộ phận</h2><p>Đến '+dateLabel(data.asOf)+' · Giá trị bằng VND</p></div>'+reportButton("register","Mở sổ tài sản")+
+      '<section class="panel"><div class="panel-heading"><div><h2>Cơ cấu nguyên giá</h2><p>Tỷ trọng trong phạm vi bộ lọc</p></div></div>'+compositionChart(active.rows,active.cost)+'</section></div>'+
+      '<div class="dashboard-detail"><section class="panel dashboard-movements-chart"><div class="panel-heading"><div><h2>Ghi tăng và ghi giảm</h2><p>So sánh nguyên giá phát sinh · VND</p></div></div>'+
+      '<div class="chart-content">'+movementChart(data.comparisons)+'<div class="chart-legend"><span><i class="legend-fill"></i>Ghi tăng</span><span><i class="legend-fill decrease"></i>Ghi giảm</span></div></div>'+
+      '<details class="dashboard-compare"><summary>Xem số liệu so sánh 6 kỳ</summary>'+exact+'</details></section>'+
+      '<section class="panel"><div class="panel-heading"><div><h2>Chi tiết theo bộ phận</h2><p>Đến '+dateLabel(data.asOf)+' · Giá trị bằng VND</p></div>'+reportButton("register","Mở sổ tài sản")+
       '</div>'+rowTable(["Bộ phận","Số TS","Nguyên giá","Giá trị còn lại đã chốt",data.closed ? "Khấu hao kỳ" : "Khấu hao dự tính"],table,[1,2,3,4])+
-      '<div class="table-footer"><strong>Tổng phạm vi lọc</strong><span>'+money(active.count)+' tài sản · '+money(active.cost)+' ₫ nguyên giá</span></div></section>'+
-      '<section class="panel"><div class="panel-heading"><div><h2>Cơ cấu nguyên giá</h2><p>Tỷ trọng tài sản đang quản lý theo bộ phận</p></div></div>'+departmentChart+'</section></div>'+
+      '<div class="table-footer"><strong>Tổng phạm vi lọc</strong><span>'+money(active.count)+' tài sản · '+money(active.cost)+' ₫ nguyên giá</span></div></section></div>'+
       '<section class="panel"><div class="panel-heading"><h2>Biến động trong kỳ</h2><a class="text-link" href="#movements">Sổ chứng từ</a></div>'+movementTable(data.recent,true)+'</section>';
   }
 
