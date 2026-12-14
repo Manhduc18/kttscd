@@ -7,22 +7,60 @@
   <title>Sổ Tài Sản · Demo kế toán TSCĐ</title>
   <link rel="stylesheet" href="./bootstrap.min.css">
   <link rel="stylesheet" href="./site.css">
-  <link rel="stylesheet" href="./demo.css">
-  <script src="./app.js" defer></script>
+  <link rel="stylesheet" href="./demo.css?v=2">
+  <script src="./auth.js?v=2" defer></script>
+  <script src="./app.js?v=2" defer></script>
 </head>
 <body class="workspace">
-  <aside class="sidebar">
+  <main id="sign-in" class="login-layout">
+    <section class="login-story">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">◈</span><span><strong>Sổ Tài Sản</strong><small>KẾ TOÁN TSCĐ</small></span></div>
+      <div class="login-story-copy"><h1>Kế toán<br>tài sản cố định</h1><p>Thử ghi nhận tài sản, theo dõi biến động và phân bổ khấu hao theo vai trò.</p></div>
+      <div class="login-graphic" aria-hidden="true">
+        <div class="graphic-card"><div class="graphic-top"><span class="graphic-icon">◈</span><div><i></i><i></i></div><b></b></div><div class="graphic-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      </div>
+    </section>
+    <section class="login-form-side">
+      <div class="login-form-wrap">
+        <h2>Đăng nhập bản demo</h2>
+        <p>Chọn một tài khoản mẫu để thử quyền của vai trò đó.</p>
+        <form id="login-form" class="login-form">
+          <label class="field"><span>Tên đăng nhập</span><input class="form-control" name="username" autocomplete="username" maxlength="32" required></label>
+          <label class="field"><span>Mật khẩu demo</span><input class="form-control" name="password" type="password" autocomplete="off" maxlength="64" required></label>
+          <p id="login-error" class="form-error" role="alert"></p>
+          <button class="btn btn-primary" type="submit">Đăng nhập</button>
+        </form>
+        <section class="demo-section" aria-label="Tài khoản mẫu">
+          <div>Mật khẩu chung: <code>Demo@12345</code></div>
+          <div class="login-samples">
+            <button class="btn btn-outline btn-sm" data-account="admin" type="button"><span>Quản trị viên</span><small>admin</small></button>
+            <button class="btn btn-outline btn-sm" data-account="ketoan" type="button"><span>Kế toán</span><small>ketoan</small></button>
+            <button class="btn btn-outline btn-sm" data-account="nguoixem" type="button"><span>Người xem</span><small>nguoixem</small></button>
+          </div>
+          <small class="muted">Đăng nhập và phân quyền được mô phỏng trong trình duyệt. Hãy dùng tài khoản mẫu ở trên.</small>
+        </section>
+      </div>
+    </section>
+  </main>
+  <aside id="workspace-nav" class="sidebar" hidden>
     <a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true">◈</span><span><strong>Sổ Tài Sản</strong><small>KẾ TOÁN TSCĐ</small></span></a>
     <nav class="side-nav" aria-label="Điều hướng chính">
       <a class="nav-link" href="#overview">Tổng quan</a>
       <a class="nav-link" href="#assets">Tài sản cố định</a>
       <a class="nav-link" href="#movements">Biến động tài sản</a>
       <a class="nav-link" href="#reports">Khấu hao và báo cáo</a>
+      <a id="users-link" class="nav-link" href="#users" hidden>Người dùng và phân quyền</a>
     </nav>
     <a class="source-link" href="https://github.com/Manhduc18/ketoanTSCD">Mã nguồn ASP.NET Core</a>
   </aside>
-  <div class="main-shell">
-    <header class="topbar"><strong>Sổ Tài Sản <span id="location"></span></strong><button class="btn btn-outline" type="button" data-action="reset">Đặt lại dữ liệu mẫu</button></header>
+  <div id="workspace-app" class="main-shell" hidden>
+    <header class="topbar demo-topbar">
+      <strong>Sổ Tài Sản <span id="location"></span></strong>
+      <div class="topbar-actions demo-session">
+        <div class="session-identity"><strong id="session-name"></strong><small id="session-role"></small></div>
+        <button class="btn btn-outline btn-sm" type="button" data-action="logout">Đăng xuất</button>
+      </div>
+    </header>
     <main class="content">
       <div class="demo-note"><strong>Bản demo tương tác</strong><span>Thao tác trên dữ liệu giả lập, được lưu trong trình duyệt này.</span></div>
       <div id="notice" role="status"></div>

@@ -2,7 +2,7 @@
 
 const departments = ["Hành chính", "Kế toán", "Công nghệ thông tin", "Vận hành"];
 const categories = ["Thiết bị công nghệ", "Thiết bị văn phòng", "Phương tiện", "Máy móc"];
-const labels = { overview: "Tổng quan", assets: "Tài sản cố định", movements: "Biến động", reports: "Khấu hao và báo cáo" };
+const labels = { overview: "Tổng quan", assets: "Tài sản cố định", movements: "Biến động", reports: "Khấu hao và báo cáo", users: "Người dùng và phân quyền" };
 const kinds = { increase: "Ghi tăng", transfer: "Điều chuyển", decrease: "Ghi giảm", liquidation: "Thanh lý" };
 const storageKey = "sotaisan-interview-demo-v1";
 const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
@@ -11,6 +11,7 @@ const number = new Intl.NumberFormat("vi-VN");
 const screen = document.querySelector("#screen");
 const entry = document.querySelector("#entry");
 const notice = document.querySelector("#notice");
+const loginForm = document.querySelector("#login-form");
 let assets = load();
 let search = "";
 let month = offsetMonth(currentMonth, -1);
@@ -132,27 +133,35 @@ function summary() {
   const cards = [["Tổng tài sản",assets.length],["Tổng nguyên giá",cost],["Khấu hao lũy kế kỳ trước",depreciation],["Giá trị còn lại",cost-depreciation]];
   const bars = departments.map((dept, index) => [dept, active.filter(asset => locationAt(asset, "9999-01-01") === index).length]);
   const scale = Math.max(1, ...bars.map(([,count]) => count));
-  return '<section class="dashboard-hero demo-hero"><div class="hero-copy"><div class="hero-date">'+dateLabel(today)+'</div><h1>Tổng quan tài sản</h1><p>Theo dõi chứng từ, khấu hao và giá trị còn lại của tài sản cố định.</p></div><div class="hero-orbit" aria-hidden="true"><div class="orbit-ring"></div><div class="orbit-tile">◈</div></div><button class="btn btn-hero hero-actions" data-action="increase">Ghi tăng tài sản</button></section>' +
+  const primary = demoAuth.can("write") ? '<button class="btn btn-hero hero-actions" data-action="increase">Ghi tăng tài sản</button>' :
+    '<a class="btn btn-hero hero-actions" href="#assets">Tra cứu tài sản</a>';
+  return '<section class="dashboard-hero demo-hero"><div class="hero-copy"><div class="hero-date">'+dateLabel(today)+'</div><h1>Tổng quan tài sản</h1><p>Theo dõi chứng từ, khấu hao và giá trị còn lại của tài sản cố định.</p></div><div class="hero-orbit" aria-hidden="true"><div class="orbit-ring"></div><div class="orbit-tile">◈</div></div>'+primary+'</section>' +
     '<section class="stats-grid">'+cards.map(([title,value], index) => '<article class="stat-card"><div class="stat-heading">'+title+'</div><strong class="stat-value">'+money(value)+'</strong><small>'+(index === 0 ? active.length+' tài sản đang quản lý' : 'Tài sản đang quản lý · VND')+'</small></article>').join("")+'</section>' +
-    '<div class="demo-cards"><article class="panel"><h2>Hồ sơ tài sản</h2><p>Thử ghi tăng bằng một chứng từ mới.</p><a class="text-link" href="#assets">Mở sổ tài sản</a></article><article class="panel"><h2>Điều chuyển và thanh lý</h2><p>Đổi bộ phận nhận hoặc ghi giảm tài sản mẫu.</p><a class="text-link" href="#movements">Xem lịch sử</a></article><article class="panel"><h2>Báo cáo theo kỳ</h2><p>Xem khấu hao phân bổ và tải bảng Excel.</p><a class="text-link" href="#reports">Mở báo cáo</a></article></div>' +
+    '<div class="demo-cards"><article class="panel"><h2>Hồ sơ tài sản</h2><p>Tra cứu nguyên giá, bộ phận và tình trạng.</p><a class="text-link" href="#assets">Mở sổ tài sản</a></article><article class="panel"><h2>Điều chuyển và thanh lý</h2><p>Đối chiếu chứng từ và các lần biến động.</p><a class="text-link" href="#movements">Xem lịch sử</a></article><article class="panel"><h2>Báo cáo theo kỳ</h2><p>Xem khấu hao phân bổ và tải bảng Excel.</p><a class="text-link" href="#reports">Mở báo cáo</a></article></div>' +
     '<div class="dashboard-grid"><section class="panel"><div class="panel-heading"><h2>Biến động gần đây</h2></div>'+movementTable(movements().slice(0,5))+'</section><section class="panel"><div class="panel-heading"><h2>Tài sản theo bộ phận</h2></div><div class="demo-chart">'+
     bars.map(([dept,count])=>'<div><span>'+dept+'</span><i style="width:'+100*count/scale+'%"></i><strong>'+count+'</strong></div>').join("")+'</div></section></div>';
 }
 
 function assetRows() {
   const query = search.trim().toLocaleLowerCase("vi");
-  return rowTable(["Tài sản","Bộ phận","Nguyên giá (VND)","Giá trị còn lại (VND)","Trạng thái","Thao tác"],
+  const writer = demoAuth.can("write");
+  const columns = ["Tài sản","Bộ phận","Nguyên giá (VND)","Giá trị còn lại (VND)","Trạng thái"];
+  if (writer) columns.push("Thao tác");
+  return rowTable(columns,
     assets.filter(asset => (asset.id+" "+asset.name).toLocaleLowerCase("vi").includes(query)).map(asset => {
       const exit = exitEvent(asset);
       const id = escapeHtml(asset.id);
       const controls = exit ? "—" : '<div class="button-group"><button class="btn btn-outline btn-sm" data-action="transfer" data-id="'+id+'">Điều chuyển</button><button class="btn btn-outline btn-sm" data-action="decrease" data-id="'+id+'">Ghi giảm</button><button class="btn btn-outline btn-sm" data-action="liquidation" data-id="'+id+'">Thanh lý</button></div>';
-      return ["<strong>"+escapeHtml(asset.name)+"</strong><small class='cell-sub'>"+id+" · "+categories[asset.category]+"</small>", departments[locationAt(asset,"9999-01-01")], money(asset.cost),
-        money(asset.cost-accrued(asset,exit?.date ?? currentMonth+"-01")), '<span class="tag '+(exit?.kind ?? "increase")+'">'+(exit ? kinds[exit.kind] : "Đang sử dụng")+'</span>',controls];
+      const row = ["<strong>"+escapeHtml(asset.name)+"</strong><small class='cell-sub'>"+id+" · "+categories[asset.category]+"</small>", departments[locationAt(asset,"9999-01-01")], money(asset.cost),
+        money(asset.cost-accrued(asset,exit?.date ?? currentMonth+"-01")), '<span class="tag '+(exit?.kind ?? "increase")+'">'+(exit ? kinds[exit.kind] : "Đang sử dụng")+'</span>'];
+      if (writer) row.push(controls);
+      return row;
     }));
 }
 
 function assetScreen() {
-  return heading("Tài sản cố định","Tra cứu nguyên giá, bộ phận và tình trạng tài sản.",'<button class="btn btn-primary" data-action="increase">Ghi tăng tài sản</button>') +
+  const create = demoAuth.can("write") ? '<button class="btn btn-primary" data-action="increase">Ghi tăng tài sản</button>' : "";
+  return heading("Tài sản cố định","Tra cứu nguyên giá, bộ phận và tình trạng tài sản.",create) +
     '<section class="panel"><div class="demo-toolbar"><label class="field"><span>Tìm theo tên hoặc mã</span><input id="search" class="form-control" type="search" value="'+escapeHtml(search)+'" placeholder="VD: Máy chủ"></label></div><div id="asset-rows">'+assetRows()+'</div></section>';
 }
 
@@ -166,7 +175,43 @@ function reportScreen() {
     '<div class="table-footer"><strong>Tổng kỳ '+monthLabel(month)+'</strong><strong>'+money(total)+' ₫</strong></div></section>';
 }
 
+function usersScreen(current) {
+  if (!demoAuth.can("manage")) return heading("Giới hạn quyền truy cập","Khu vực này dành cho Quản trị viên.",'<a class="btn btn-outline" href="#overview">Về tổng quan</a>');
+  const rows = demoAuth.accounts().map(account => {
+    const locked = account.username === "admin" || account.username === current.username;
+    const roleOptions = Object.entries(demoAuth.roles).map(([value,label]) =>
+      '<option value="'+value+'" '+(account.role === value ? "selected" : "")+'>'+label+'</option>').join("");
+    return [
+      '<strong>'+account.name+'</strong><small class="cell-sub">'+account.username+'</small>',
+      demoAuth.roles[account.role],
+      '<span class="tag '+(account.enabled ? "increase" : "decrease")+'">'+(account.enabled ? "Đang hoạt động" : "Đã khóa")+'</span>',
+      locked ? "—" : '<form class="account-controls" data-user-role="'+account.username+'"><label class="visually-hidden" for="role-'+account.username+'">Vai trò của '+account.username+'</label><select class="form-select" id="role-'+account.username+'" name="role">'+roleOptions+'</select><label><input type="checkbox" name="enabled" '+(account.enabled ? "checked" : "")+'> Hoạt động</label><button class="btn btn-outline btn-sm" type="submit">Lưu</button></form>'
+    ];
+  });
+  return heading("Người dùng và phân quyền","Đổi vai trò hoặc khóa tài khoản mẫu trên trình duyệt này.",
+    '<button class="btn btn-outline" type="button" data-action="reset">Đặt lại bản demo</button>') +
+    '<section class="panel">'+rowTable(["Tài khoản","Vai trò","Trạng thái","Phân quyền"],rows)+'</section>'+
+    '<div class="demo-cards permissions-grid"><article class="panel"><h2>Quản trị viên</h2><p>Thực hiện nghiệp vụ và quản lý vai trò của các tài khoản mẫu.</p></article><article class="panel"><h2>Kế toán</h2><p>Ghi tăng, điều chuyển, ghi giảm, thanh lý và xuất báo cáo.</p></article><article class="panel"><h2>Người xem</h2><p>Tra cứu tài sản, chứng từ, khấu hao và xuất báo cáo.</p></article></div>';
+}
+
 function render() {
+  const user = demoAuth.current();
+  document.querySelector("#sign-in").hidden = Boolean(user);
+  document.querySelector("#workspace-nav").hidden = !user;
+  document.querySelector("#workspace-app").hidden = !user;
+  document.querySelector("#users-link").hidden = !demoAuth.can("manage");
+  if (entry.open && !demoAuth.can("write")) entry.close();
+  if (!user) {
+    for (const account of demoAuth.accounts()) {
+      const sample = document.querySelector('[data-account="'+account.username+'"]');
+      sample.querySelector("span").textContent = account.enabled ? demoAuth.roles[account.role] : "Đã khóa";
+      sample.disabled = !account.enabled;
+    }
+    screen.replaceChildren();
+    return;
+  }
+  document.querySelector("#session-name").textContent = user.username;
+  document.querySelector("#session-role").textContent = demoAuth.roles[user.role];
   const view = location.hash.slice(1);
   const key = Object.hasOwn(labels, view) ? view : "overview";
   document.querySelector("#location").textContent = "/ "+labels[key];
@@ -179,6 +224,7 @@ function render() {
   if (key === "assets") screen.innerHTML = assetScreen();
   if (key === "movements") screen.innerHTML = heading("Biến động tài sản","Đối chiếu chứng từ ghi tăng, điều chuyển, ghi giảm và thanh lý.") + '<section class="panel">'+movementTable(movements())+'</section>';
   if (key === "reports") screen.innerHTML = reportScreen();
+  if (key === "users") screen.innerHTML = usersScreen(user);
 }
 
 function options(values, skip = -1) {
@@ -186,6 +232,7 @@ function options(values, skip = -1) {
 }
 
 function openForm(kind, asset) {
+  if (!demoAuth.can("write")) return;
   if (kind !== "increase" && (!asset || exitEvent(asset))) return;
   const minimum = asset?.events.at(-1)?.date ?? "1900-01-01";
   const dateField = '<label class="field"><span>Ngày hiệu lực</span><input class="form-control" name="date" type="date" min="'+minimum+'" max="'+today+'" value="'+today+'" required></label>';
@@ -205,6 +252,7 @@ function openForm(kind, asset) {
     '<label class="field span-all"><span>Diễn giải</span><textarea class="form-control" name="note" rows="2" maxlength="500" '+(kind === "increase" ? "" : "required")+'></textarea></label></div><p class="form-error" role="alert"></p></div><div class="form-actions"><button class="btn btn-outline" type="button" data-action="close">Đóng</button><button class="btn btn-primary" type="submit">Lưu chứng từ</button></div></form>';
   entry.querySelector("form").addEventListener("submit", event => {
     event.preventDefault();
+    if (!demoAuth.can("write")) return;
     const data = Object.fromEntries(new FormData(event.currentTarget));
     const error = entry.querySelector(".form-error");
     const transaction = {kind,date:data.date,document:data.document.trim(),note:data.note.trim()};
@@ -232,13 +280,55 @@ function openForm(kind, asset) {
 }
 
 document.addEventListener("click", event => {
+  const sample = event.target.closest("[data-account]");
+  if (sample) {
+    loginForm.elements.username.value = sample.dataset.account;
+    loginForm.elements.password.value = demoAuth.samplePassword;
+    document.querySelector("#login-error").textContent = "";
+    loginForm.querySelector('button[type="submit"]').focus();
+    return;
+  }
   const control = event.target.closest("[data-action]");
   if (!control) return;
   const action = control.dataset.action;
+  if (action === "logout" && demoAuth.current()) {
+    demoAuth.signOut();
+    if (entry.open) entry.close();
+    loginForm.reset();
+    notice.replaceChildren();
+    render();
+    loginForm.elements.username.focus();
+    return;
+  }
+  if (!demoAuth.can("read")) return;
   if (action === "close") entry.close();
-  if (action === "reset" && confirm("Khôi phục dữ liệu mẫu trên trình duyệt này?")) { assets = seed(); save(); render(); toast("Đã khôi phục dữ liệu mẫu."); }
+  if (action === "reset" && demoAuth.can("manage") && confirm("Khôi phục tài sản và vai trò mẫu trên trình duyệt này?")) {
+    demoAuth.reset(); assets = seed(); save(); render(); toast("Đã khôi phục tài sản và vai trò mẫu.");
+  }
   if (Object.hasOwn(kinds,action)) openForm(action,assets.find(asset => asset.id === control.dataset.id));
   if (action === "export") exportWorkbook();
+});
+loginForm.addEventListener("submit", event => {
+  event.preventDefault();
+  const input = new FormData(loginForm);
+  const error = document.querySelector("#login-error");
+  if (!demoAuth.signIn(input.get("username"), input.get("password"))) {
+    error.textContent = "Sai tên đăng nhập, mật khẩu hoặc tài khoản mẫu đã bị khóa.";
+    return;
+  }
+  error.textContent = "";
+  loginForm.reset();
+  if (location.hash === "#users" && !demoAuth.can("manage")) location.hash = "overview";
+  render();
+});
+screen.addEventListener("submit", event => {
+  const form = event.target;
+  if (!form.matches("[data-user-role]")) return;
+  event.preventDefault();
+  const data = new FormData(form);
+  if (demoAuth.update(form.dataset.userRole, data.get("role"), data.has("enabled"))) {
+    render(); toast("Đã cập nhật quyền của "+form.dataset.userRole+".");
+  }
 });
 document.addEventListener("input", event => {
   if (event.target.id === "search") { search = event.target.value; document.querySelector("#asset-rows").innerHTML = assetRows(); }
@@ -247,8 +337,10 @@ document.addEventListener("change", event => {
   if (event.target.id === "month" && event.target.value && event.target.checkValidity()) { month = event.target.value; render(); }
 });
 window.addEventListener("hashchange", () => { notice.replaceChildren(); render(); });
+window.addEventListener("storage", event => { if (demoAuth.sync(event)) render(); });
 
 function exportWorkbook() {
+  if (!demoAuth.can("read")) return;
   const rows = [["Mã tài sản","Tên tài sản","Bộ phận","Nguyên giá (VND)","Khấu hao (VND)"],
     ...allocations(month).map(({asset,department,amount}) => [asset.id,asset.name,departments[department],asset.cost,amount])];
   const xml = value => escapeHtml(String(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,""));
