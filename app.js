@@ -4,7 +4,7 @@ const departments = ["Hành chính", "Kế toán", "Công nghệ thông tin", "V
 const categories = ["Thiết bị công nghệ", "Thiết bị văn phòng", "Phương tiện", "Máy móc"];
 const labels = { overview: "Tổng quan", assets: "Tài sản cố định", movements: "Biến động", reports: "Khấu hao và báo cáo", users: "Người dùng và phân quyền" };
 const kinds = { increase: "Ghi tăng", transfer: "Điều chuyển", decrease: "Ghi giảm", liquidation: "Thanh lý" };
-const storageKey = "sotaisan-interview-demo-v1";
+const storageKey = "sotaisan-interview-ledger-v3";
 const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
 const currentMonth = today.slice(0, 7);
 const number = new Intl.NumberFormat("vi-VN");
@@ -12,17 +12,20 @@ const screen = document.querySelector("#screen");
 const entry = document.querySelector("#entry");
 const notice = document.querySelector("#notice");
 const loginForm = document.querySelector("#login-form");
-let assets = load();
+let ledger = load();
+let assets = ledger.assets;
 let search = "";
 let month = offsetMonth(currentMonth, -1);
+let report = "allocation";
+let reportDepartment = "";
+let assetStatus = "current";
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 }
 
 function offsetMonth(value, offset) {
-  const [y,m] = value.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1 + offset, 1)).toISOString().slice(0, 7);
+  return demoLedger.monthOffset(value, offset);
 }
 
 function dateLabel(value) { return value.split("-").reverse().join("/"); }
@@ -53,57 +56,29 @@ function seed() {
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (Array.isArray(saved)) return saved;
+    if (saved?.assets && saved?.periods && saved?.archive) return saved;
+    const previous = JSON.parse(localStorage.getItem("sotaisan-interview-demo-v1"));
+    if (Array.isArray(previous)) return demoLedger.initial(previous, currentMonth);
   } catch { /* Storage can be unavailable in private browsers. */ }
-  return seed();
+  return demoLedger.initial(seed(), currentMonth);
 }
 
 function save() {
-  try { localStorage.setItem(storageKey, JSON.stringify(assets)); }
+  try { localStorage.setItem(storageKey, JSON.stringify(ledger)); }
   catch { /* The demo remains usable for this session. */ }
 }
 
-function exitEvent(asset) { return asset.events.find(event => event.kind === "decrease" || event.kind === "liquidation"); }
-function locationAt(asset, exclusive) {
-  return asset.events.reduce((dept, event) => event.date < exclusive && event.kind === "transfer" ? event.target : dept, asset.dept);
-}
-function calendarPosition(date) {
-  const [year, mon, day] = date.split("-").map(Number);
-  return year * 12 + mon - 1 + (day - 1) / new Date(Date.UTC(year,mon,0)).getUTCDate();
-}
-function accrued(asset, until) {
-  const end = exitEvent(asset)?.date;
-  const cutoff = end && end < until ? end : until;
-  const basis = asset.cost - asset.residual;
-  const months = calendarPosition(cutoff) - calendarPosition(asset.date);
-  return Math.round(Math.min(basis, Math.max(0, basis * months / asset.life)));
-}
-
-function allocations(period) {
-  const first = period + "-01";
-  const last = offsetMonth(period, 1) + "-01";
-  return assets.flatMap(asset => {
-    const splits = asset.events.filter(event => event.kind === "transfer" && event.date >= first && event.date < last);
-    let start = first;
-    let dept = locationAt(asset, first);
-    const amounts = new Map();
-    for (const end of [...splits, { date: last }]) {
-      const amount = accrued(asset, end.date) - accrued(asset, start);
-      amounts.set(dept, (amounts.get(dept) || 0) + amount);
-      start = end.date;
-      dept = end.target;
-    }
-    return [...amounts].filter(([, amount]) => amount > 0).map(([department, amount]) => ({asset, department, amount}));
-  });
-}
+const exitEvent = demoLedger.exit;
+const locationAt = demoLedger.departmentAt;
+const accrued = demoLedger.accrued;
 
 function movements() {
   return assets.flatMap(asset => asset.events.map(event => ({ asset, ...event })))
     .sort((a,b) => b.date.localeCompare(a.date));
 }
 
-function toast(message) {
-  notice.innerHTML = '<div class="notice notice-success">' + escapeHtml(message) + '</div>';
+function toast(message, error = false) {
+  notice.innerHTML = '<div class="notice '+(error ? "notice-error" : "notice-success")+'">' + escapeHtml(message) + '</div>';
 }
 
 function heading(title, description, controls = "") {
@@ -119,18 +94,20 @@ function rowTable(headers, rows) {
 }
 
 function movementTable(events) {
-  return rowTable(["Ngày chứng từ","Tài sản","Nghiệp vụ","Bộ phận","Chứng từ","Thu thanh lý"], events.map(event => [
-    dateLabel(event.date), escapeHtml(event.asset.name), '<span class="tag '+event.kind+'">'+kinds[event.kind]+'</span>',
+  return rowTable(["Ngày hiệu lực","Tài sản","Nghiệp vụ","Bộ phận","Chứng từ","Diễn giải","Thu thanh lý"], events.map(event => [
+    dateLabel(event.date), assetLink(event.asset), '<span class="tag '+(event.voided ? "decrease" : event.kind)+'">'+(event.voided ? kinds[event.kind]+" · Đã hủy" : kinds[event.kind])+'</span>',
     event.kind === "transfer" ? departments[event.from]+" → "+departments[event.target] : departments[event.target ?? event.from],
-    escapeHtml(event.document), event.kind === "liquidation" ? money(event.proceeds) : "—"
+    escapeHtml(event.document), escapeHtml(event.note ?? "")+(event.voided ? '<small class="cell-sub">Hủy bởi '+escapeHtml(event.voided.operator)+' · '+escapeHtml(event.voided.reason)+'</small>' : ""),
+    event.kind === "liquidation" ? money(event.proceeds) : "—"
   ]));
 }
 
 function summary() {
-  const active = assets.filter(asset => !exitEvent(asset));
+  const registered = assets.filter(asset => !demoLedger.voided(asset));
+  const active = registered.filter(asset => !exitEvent(asset));
   const cost = active.reduce((total, asset) => total + asset.cost, 0);
-  const depreciation = active.reduce((total, asset) => total + accrued(asset, currentMonth+"-01"), 0);
-  const cards = [["Tổng tài sản",assets.length],["Tổng nguyên giá",cost],["Khấu hao lũy kế kỳ trước",depreciation],["Giá trị còn lại",cost-depreciation]];
+  const depreciation = active.reduce((total, asset) => total + demoLedger.posted(ledger, asset.key), 0);
+  const cards = [["Tổng tài sản",registered.length],["Tổng nguyên giá",cost],["Khấu hao lũy kế đã chốt",depreciation],["Giá trị còn lại đã chốt",cost-depreciation]];
   const bars = departments.map((dept, index) => [dept, active.filter(asset => locationAt(asset, "9999-01-01") === index).length]);
   const scale = Math.max(1, ...bars.map(([,count]) => count));
   const primary = demoAuth.can("write") ? '<button class="btn btn-hero hero-actions" data-action="increase">Ghi tăng tài sản</button>' :
@@ -148,12 +125,14 @@ function assetRows() {
   const columns = ["Tài sản","Bộ phận","Nguyên giá (VND)","Giá trị còn lại (VND)","Trạng thái"];
   if (writer) columns.push("Thao tác");
   return rowTable(columns,
-    assets.filter(asset => (asset.id+" "+asset.name).toLocaleLowerCase("vi").includes(query)).map(asset => {
+    assets.filter(asset => (asset.id+" "+asset.name).toLocaleLowerCase("vi").includes(query) &&
+      (assetStatus === "voided" ? demoLedger.voided(asset) : !demoLedger.voided(asset) && (assetStatus !== "retired" || exitEvent(asset)))).map(asset => {
       const exit = exitEvent(asset);
       const id = escapeHtml(asset.id);
-      const controls = exit ? "—" : '<div class="button-group"><button class="btn btn-outline btn-sm" data-action="transfer" data-id="'+id+'">Điều chuyển</button><button class="btn btn-outline btn-sm" data-action="decrease" data-id="'+id+'">Ghi giảm</button><button class="btn btn-outline btn-sm" data-action="liquidation" data-id="'+id+'">Thanh lý</button></div>';
-      const row = ["<strong>"+escapeHtml(asset.name)+"</strong><small class='cell-sub'>"+id+" · "+categories[asset.category]+"</small>", departments[locationAt(asset,"9999-01-01")], money(asset.cost),
-        money(asset.cost-accrued(asset,exit?.date ?? currentMonth+"-01")), '<span class="tag '+(exit?.kind ?? "increase")+'">'+(exit ? kinds[exit.kind] : "Đang sử dụng")+'</span>'];
+      const controls = movementButtons(asset);
+      const row = [assetLink(asset)+"<small class='cell-sub'>"+id+" · "+categories[asset.category]+"</small>", departments[locationAt(asset,"9999-01-01")], money(asset.cost),
+        demoLedger.voided(asset) ? "—" : money(asset.cost-(exit ? accrued(asset,exit.date) : demoLedger.posted(ledger,asset.key))),
+        '<span class="tag '+(demoLedger.voided(asset) ? "decrease" : exit?.kind ?? "increase")+'">'+(demoLedger.voided(asset) ? "Ghi tăng đã hủy" : exit ? kinds[exit.kind] : "Đang sử dụng")+'</span>'];
       if (writer) row.push(controls);
       return row;
     }));
@@ -162,17 +141,96 @@ function assetRows() {
 function assetScreen() {
   const create = demoAuth.can("write") ? '<button class="btn btn-primary" data-action="increase">Ghi tăng tài sản</button>' : "";
   return heading("Tài sản cố định","Tra cứu nguyên giá, bộ phận và tình trạng tài sản.",create) +
-    '<section class="panel"><div class="demo-toolbar"><label class="field"><span>Tìm theo tên hoặc mã</span><input id="search" class="form-control" type="search" value="'+escapeHtml(search)+'" placeholder="VD: Máy chủ"></label></div><div id="asset-rows">'+assetRows()+'</div></section>';
+    '<section class="panel"><div class="demo-toolbar"><label class="field"><span>Tìm theo tên hoặc mã</span><input id="search" class="form-control" type="search" value="'+escapeHtml(search)+'" placeholder="VD: Máy chủ"></label><label class="field"><span>Trạng thái</span><select id="asset-status" class="form-select">'+[['current','Đang hoặc đã quản lý'],['retired','Đã ghi giảm / thanh lý'],['voided','Ghi tăng đã hủy']].map(([key,label])=>'<option value="'+key+'" '+(key === assetStatus ? 'selected' : '')+'>'+label+'</option>').join('')+'</select></label></div><div id="asset-rows">'+assetRows()+'</div></section>';
+}
+
+function assetLink(asset) {
+  return '<a class="table-link" href="#asset/'+encodeURIComponent(asset.key)+'">'+escapeHtml(asset.name)+'</a>';
+}
+
+function movementButtons(asset) {
+  if (!demoAuth.can("write") || demoLedger.voided(asset) || exitEvent(asset)) return "—";
+  const key = escapeHtml(asset.key);
+  return '<div class="button-group">'+["transfer","decrease","liquidation"].map(kind =>
+    '<button class="btn btn-outline btn-sm" data-action="'+kind+'" data-id="'+key+'">'+kinds[kind]+'</button>').join("")+'</div>';
+}
+
+function assetDetail(asset) {
+  if (!asset) return heading("Không tìm thấy hồ sơ","Chọn lại tài sản từ sổ.",'<a class="btn btn-outline" href="#assets">Về sổ tài sản</a>');
+  const exit = exitEvent(asset);
+  const posted = demoLedger.posted(ledger,asset.key);
+  const atExit = exit ? asset.cost - accrued(asset,exit.date) : null;
+  const last = asset.events.findLastIndex(event => !event.voided);
+  const canVoid = demoAuth.can("write") && last >= 0 && !demoLedger.isLocked(ledger,asset.events[last].date);
+  const key = escapeHtml(asset.key);
+  const figures = [["Nguyên giá",asset.cost],["Khấu hao đã chốt",posted],["Giá trị còn lại đã chốt",asset.cost-posted]];
+  if (atExit !== null) figures.push(["Giá trị tại ngày ghi giảm",atExit]);
+  return '<a class="back-link" href="#assets">Về sổ tài sản</a>'+heading(escapeHtml(asset.name),escapeHtml(asset.id)+" · "+categories[asset.category]+" · "+departments[locationAt(asset,"9999-01-01")],
+    demoAuth.can("write") && !exit && !demoLedger.voided(asset) ? movementButtons(asset) : "")+
+    '<section class="stats-grid">'+figures.map(([label,value])=>'<article class="stat-card"><div class="stat-heading">'+label+'</div><strong class="stat-value">'+money(value)+'</strong><small>VND</small></article>').join("")+'</section>'+
+    '<section class="panel section-gap"><div class="panel-heading"><div><h2>Thông tin khấu hao</h2><p>Đưa vào sử dụng '+dateLabel(asset.inService ?? asset.date)+' · '+asset.life+' tháng · Thu hồi ước tính '+money(asset.residual)+' ₫'+(demoLedger.voided(asset) ? ' · Ghi tăng đã hủy' : '')+'</p></div></div></section>'+
+    '<section class="panel section-gap"><div class="panel-heading"><h2>Lịch sử chứng từ</h2>'+
+    (canVoid ? '<button class="btn btn-outline btn-sm" data-action="void" data-id="'+key+'" data-index="'+last+'">Hủy hiệu lực chứng từ cuối</button>' : '')+
+    '</div>'+movementTable([...asset.events].reverse().map(event=>({asset,...event})))+'</section>';
+}
+
+const reportNames = { allocation:"Bảng phân bổ khấu hao", register:"Sổ tài sản cố định", changes:"Báo cáo biến động" };
+
+function reportData() {
+  const from = month+"-01", until = offsetMonth(month,1)+"-01";
+  const matches = dept => reportDepartment === "" || +reportDepartment === dept;
+  const tracked = assets.filter(asset=>!demoLedger.voided(asset));
+  if (report === "register") {
+    const rows = tracked.filter(asset => {
+      const disposal = exitEvent(asset);
+      return asset.date < until && (!disposal || disposal.date >= from) && matches(locationAt(asset,until));
+    }).map(asset => {
+      const disposal = exitEvent(asset);
+      const exited = disposal && disposal.date < until;
+      const posted = demoLedger.posted(ledger,asset.key,month);
+      return [asset.id,asset.name,departments[locationAt(asset,until)],dateLabel(asset.date),asset.events[0].document,
+        asset.cost,posted,asset.cost-posted,exited ? asset.cost-accrued(asset,disposal.date) : "",exited ? kinds[disposal.kind] : "Đang sử dụng"];
+    });
+    return {headers:["Mã tài sản","Tên tài sản","Bộ phận","Ngày ghi tăng","Chứng từ tăng","Nguyên giá (VND)","KH đã chốt (VND)","GT còn lại đã chốt (VND)","GT tại ngày giảm (VND)","Trạng thái"],rows};
+  }
+  if (report === "changes") {
+    const qualifies = (asset, boundary) =>
+      asset.date < boundary && (!exitEvent(asset) || exitEvent(asset).date >= boundary) && matches(locationAt(asset,boundary));
+    const balance = boundary => tracked.filter(asset=>qualifies(asset,boundary)).reduce((sum,asset)=>sum+asset.cost,0);
+    const events = movements().filter(event => !event.voided && !demoLedger.voided(event.asset) && event.date >= from && event.date < until);
+    const changes = (kind,field) => events.filter(event=>kind.includes(event.kind) && matches(event[field])).reduce((sum,event)=>sum+event.asset.cost,0);
+    const proceeds = events.filter(event=>event.kind === "liquidation" && matches(event.from)).reduce((sum,event)=>sum+event.proceeds,0);
+    return {headers:["Kỳ","Nguyên giá đầu kỳ","Ghi tăng","Chuyển đến","Chuyển đi","Ghi giảm","Nguyên giá cuối kỳ","Thu thanh lý"],rows:[
+      [monthLabel(month),balance(from),changes(["increase"],"target"),changes(["transfer"],"target"),changes(["transfer"],"from"),changes(["decrease","liquidation"],"from"),balance(until),proceeds]
+    ]};
+  }
+  const allocations = demoLedger.allocation(ledger,month).filter(row=>matches(row.department));
+  return {headers:["Mã tài sản","Tên tài sản","Bộ phận","Nguyên giá (VND)","Khấu hao (VND)"],
+    rows:allocations.map(row=>[row.code,row.name,departments[row.department],row.cost,row.amount])};
 }
 
 function reportScreen() {
-  const rows = allocations(month);
-  const total = rows.reduce((sum,row) => sum+row.amount, 0);
-  const closedLabel = month === currentMonth ? "Dự tính tháng đang mở" : "Dữ liệu minh họa theo kỳ";
-  return heading("Khấu hao và báo cáo","Khấu hao đường thẳng, chia theo số ngày và bộ phận sử dụng.",'<button class="btn btn-primary" data-action="export">Tải Excel .xlsx</button>') +
-    '<section class="panel"><div class="demo-toolbar"><label class="field"><span>Kỳ tính khấu hao</span><input id="month" class="form-control" type="month" min="1900-01" max="'+currentMonth+'" value="'+month+'"></label></div><div class="panel-heading"><div><h2>Bảng phân bổ tháng '+monthLabel(month)+'</h2><p>'+closedLabel+'</p></div></div>' +
-    rowTable(["Mã","Tài sản","Bộ phận","Nguyên giá (VND)","Khấu hao (VND)"], rows.map(({asset,department,amount})=>[escapeHtml(asset.id),escapeHtml(asset.name),departments[department],money(asset.cost),money(amount)])) +
-    '<div class="table-footer"><strong>Tổng kỳ '+monthLabel(month)+'</strong><strong>'+money(total)+' ₫</strong></div></section>';
+  const info = reportData();
+  const closed = ledger.periods.find(period=>period.month === month);
+  const next = demoLedger.next(ledger);
+  const selected = report === "allocation";
+  const controls = [
+    '<button class="btn btn-primary" type="button" data-action="export">Tải Excel .xlsx</button>',
+    selected && demoAuth.can("write") && month === next && month < currentMonth ? '<button class="btn btn-outline" type="button" data-action="post-period">Chốt khấu hao</button>' : "",
+    selected && demoAuth.can("manage") && closed && month === demoLedger.latest(ledger) ? '<button class="btn btn-outline" type="button" data-action="reopen">Mở lại kỳ</button>' : ""
+  ].join("");
+  const status = closed ? 'Đã chốt · '+escapeHtml(closed.operator) : month === currentMonth ? "Kỳ hiện tại đang mở" :
+    month === next ? "Dự tính · Có thể chốt kỳ này" : "Số liệu dự tính đến khi chốt kỳ";
+  const archive = ledger.archive.filter(item=>item.old.month === month);
+  return heading("Khấu hao và báo cáo","Xem sổ chi tiết và đối chiếu theo tháng, bộ phận.",'<div class="button-group">'+controls+'</div>')+
+    '<div class="report-tabs" aria-label="Loại báo cáo">'+Object.entries(reportNames).map(([id,label])=>'<button class="btn '+(id===report ? "btn-primary" : "btn-outline")+'" type="button" data-action="report-type" data-report="'+id+'" aria-pressed="'+(id===report)+'">'+label+'</button>').join("")+'</div>'+
+    '<section class="panel"><div class="demo-toolbar"><label class="field"><span>Kỳ báo cáo</span><input id="month" class="form-control" type="month" min="1900-01" max="'+currentMonth+'" value="'+month+'"></label><label class="field"><span>Bộ phận</span><select id="report-department" class="form-select"><option value="">Tất cả bộ phận</option>'+departments.map((label,index)=>'<option value="'+index+'" '+(String(index)===reportDepartment ? "selected" : "")+'>'+label+'</option>').join("")+'</select></label></div>'+
+    '<div class="panel-heading"><div><h2>'+reportNames[report]+' · '+monthLabel(month)+'</h2><p>'+status+'</p></div></div>'+
+    rowTable(info.headers,info.rows.map(row=>row.map(value=>typeof value === "number" ? money(value) : escapeHtml(value))))+
+    (selected ? '<div class="table-footer"><strong>Tổng phân bổ</strong><strong>'+money(info.rows.reduce((sum,row)=>sum+row[4],0))+' ₫</strong></div>' : "")+'</section>'+
+    (selected && archive.length ? '<section class="panel section-gap"><div class="panel-heading"><h2>Nhật ký mở lại kỳ</h2></div>'+
+      rowTable(["Người thực hiện","Lý do","Bản chốt cũ"],archive.map((item,index)=>[escapeHtml(item.operator),escapeHtml(item.reason),
+        '<button class="btn btn-outline btn-sm" data-action="export-archive" data-index="'+index+'" type="button">Tải bản chốt .xlsx</button>']))+'</section>' : "");
 }
 
 function usersScreen(current) {
@@ -212,7 +270,17 @@ function render() {
   }
   document.querySelector("#session-name").textContent = user.username;
   document.querySelector("#session-role").textContent = demoAuth.roles[user.role];
-  const view = location.hash.slice(1);
+  const [view, assetKey] = location.hash.slice(1).split("/");
+  if (view === "asset") {
+    document.querySelector("#location").textContent = "/ Hồ sơ tài sản";
+    document.querySelectorAll(".side-nav a").forEach(link => {
+      const active = link.hash === "#assets";
+      link.classList.toggle("selected",active);
+      if (active) link.setAttribute("aria-current","page"); else link.removeAttribute("aria-current");
+    });
+    screen.innerHTML = assetDetail(assets.find(asset => encodeURIComponent(asset.key) === assetKey));
+    return;
+  }
   const key = Object.hasOwn(labels, view) ? view : "overview";
   document.querySelector("#location").textContent = "/ "+labels[key];
   document.querySelectorAll(".side-nav a").forEach(link => {
@@ -233,8 +301,11 @@ function options(values, skip = -1) {
 
 function openForm(kind, asset) {
   if (!demoAuth.can("write")) return;
-  if (kind !== "increase" && (!asset || exitEvent(asset))) return;
-  const minimum = asset?.events.at(-1)?.date ?? "1900-01-01";
+  if (kind !== "increase" && (!asset || demoLedger.voided(asset) || exitEvent(asset))) return;
+  const locked = demoLedger.latest(ledger);
+  const firstOpen = locked ? offsetMonth(locked,1)+"-01" : "1900-01-01";
+  const latestMovement = asset ? demoLedger.effective(asset).at(-1)?.date : null;
+  const minimum = latestMovement > firstOpen ? latestMovement : firstOpen;
   const dateField = '<label class="field"><span>Ngày hiệu lực</span><input class="form-control" name="date" type="date" min="'+minimum+'" max="'+today+'" value="'+today+'" required></label>';
   const common = dateField+'<label class="field"><span>Số chứng từ</span><input class="form-control" name="document" maxlength="40" required></label>';
   const details = kind === "increase" ?
@@ -244,6 +315,7 @@ function openForm(kind, asset) {
     '<label class="field"><span>Bộ phận sử dụng</span><select class="form-select" name="dept">'+options(departments)+'</select></label>'+
     '<label class="field"><span>Nguyên giá (VND)</span><input class="form-control" name="cost" type="number" min="1" max="999999999999999" required></label>'+
     '<label class="field"><span>Số tháng khấu hao</span><input class="form-control" name="life" type="number" value="36" min="1" max="600" required></label>'+
+    '<label class="field"><span>Ngày đưa vào sử dụng</span><input class="form-control" name="inService" type="date" max="'+today+'"><small>Mặc định theo ngày ghi tăng.</small></label>'+
     '<label class="field"><span>Giá trị thu hồi ước tính (VND)</span><input class="form-control" name="residual" type="number" min="0" value="0" required></label>' :
     kind === "transfer" ? '<label class="field"><span>Bộ phận nhận</span><select class="form-select" name="target">'+options(departments, locationAt(asset, "9999-01-01"))+'</select></label>' :
     kind === "liquidation" ? '<label class="field"><span>Thu thanh lý (VND)</span><input class="form-control" name="proceeds" type="number" min="0" max="999999999999999" value="0" required></label>' : "";
@@ -255,15 +327,25 @@ function openForm(kind, asset) {
     if (!demoAuth.can("write")) return;
     const data = Object.fromEntries(new FormData(event.currentTarget));
     const error = entry.querySelector(".form-error");
-    const transaction = {kind,date:data.date,document:data.document.trim(),note:data.note.trim()};
+    const transaction = {kind,date:data.date,document:data.document.trim(),note:data.note.trim(),operator:demoAuth.current().username};
     if (!transaction.document || (kind !== "increase" && !transaction.note)) { error.textContent = "Nhập số chứng từ và diễn giải cần thiết."; return; }
+    if (!data.date || data.date < minimum || data.date > today || demoLedger.isLocked(ledger,data.date)) {
+      error.textContent = "Ngày hiệu lực phải nằm trong kỳ mở và từ ngày biến động gần nhất đến hôm nay."; return;
+    }
+    let affected = asset;
     if (kind === "increase") {
       const id = data.id.trim().toUpperCase();
-      if (!id || !data.name.trim() || assets.some(item => item.id === id) || +data.residual >= +data.cost) {
+      if (!id || !data.name.trim() || assets.some(item => item.id === id && !demoLedger.voided(item)) || +data.residual >= +data.cost) {
         error.textContent = "Kiểm tra mã tài sản, tên và giá trị thu hồi. Mã phải duy nhất."; return;
       }
+      if (data.inService && (data.inService < data.date || data.inService > today)) {
+        error.textContent = "Ngày đưa vào sử dụng phải từ ngày ghi tăng đến hôm nay."; return;
+      }
       transaction.target = +data.dept;
-      assets.push({id,name:data.name.trim(),cost:+data.cost,dept:+data.dept,category:+data.category,life:+data.life,residual:+data.residual,date:data.date,events:[transaction]});
+      affected = {key:globalThis.crypto?.randomUUID?.() ?? ("ts-"+Date.now()+"-"+assets.length),id,name:data.name.trim(),
+        cost:+data.cost,dept:+data.dept,category:+data.category,life:+data.life,residual:+data.residual,date:data.date,
+        inService:data.inService || data.date,events:[transaction]};
+      assets.push(affected);
     } else {
       transaction.from = locationAt(asset,"9999-01-01");
       if (kind === "transfer") transaction.target = +data.target;
@@ -272,9 +354,24 @@ function openForm(kind, asset) {
     }
     save();
     entry.close();
-    location.hash = "assets";
+    location.hash = "asset/"+encodeURIComponent(affected.key);
     render();
     toast("Đã lưu chứng từ "+transaction.document+".");
+  });
+  entry.showModal();
+}
+
+function reasonForm(title, subtitle, action, apply) {
+  entry.innerHTML = '<form><div class="form-section"><h2 id="entry-title">'+escapeHtml(title)+'</h2><p>'+escapeHtml(subtitle)+
+    '</p><label class="field"><span>Lý do</span><textarea name="reason" class="form-control" rows="3" maxlength="500" required></textarea></label><p class="form-error" role="alert"></p></div><div class="form-actions"><button class="btn btn-outline" data-action="close" type="button">Đóng</button><button class="btn btn-primary" type="submit">'+escapeHtml(action)+'</button></div></form>';
+  entry.querySelector("form").addEventListener("submit", event => {
+    event.preventDefault();
+    const reason = new FormData(event.currentTarget).get("reason")?.trim();
+    if (!reason || !apply(reason)) {
+      entry.querySelector(".form-error").textContent = "Kiểm tra lý do, quyền thao tác và tình trạng kỳ.";
+      return;
+    }
+    save(); entry.close(); render(); toast("Đã lưu điều chỉnh và nhật ký.");
   });
   entry.showModal();
 }
@@ -303,10 +400,33 @@ document.addEventListener("click", event => {
   if (!demoAuth.can("read")) return;
   if (action === "close") entry.close();
   if (action === "reset" && demoAuth.can("manage") && confirm("Khôi phục tài sản và vai trò mẫu trên trình duyệt này?")) {
-    demoAuth.reset(); assets = seed(); save(); render(); toast("Đã khôi phục tài sản và vai trò mẫu.");
+    demoAuth.reset(); ledger = demoLedger.initial(seed(),currentMonth); assets = ledger.assets;
+    month = offsetMonth(currentMonth,-1); report = "allocation"; reportDepartment = ""; assetStatus = "current"; search = "";
+    save(); render(); toast("Đã khôi phục tài sản, các kỳ và vai trò mẫu.");
   }
-  if (Object.hasOwn(kinds,action)) openForm(action,assets.find(asset => asset.id === control.dataset.id));
+  if (Object.hasOwn(kinds,action)) openForm(action,assets.find(asset => asset.key === control.dataset.id));
+  if (action === "report-type" && Object.hasOwn(reportNames,control.dataset.report)) { report = control.dataset.report; render(); }
+  if (action === "post-period" && demoAuth.can("write") && month === demoLedger.next(ledger) && month < currentMonth &&
+      confirm("Chốt tháng "+monthLabel(month)+"? Các chứng từ của kỳ sẽ được khóa.")) {
+    if (demoLedger.close(ledger,month,currentMonth,demoAuth.current().username)) {
+      save(); render(); toast("Đã chốt và khóa kỳ "+monthLabel(month)+".");
+    }
+  }
+  if (action === "reopen" && demoAuth.can("manage") && month === demoLedger.latest(ledger)) {
+    const selected = month;
+    reasonForm("Mở lại kỳ "+monthLabel(selected),"Bản chốt cũ sẽ được lưu vào nhật ký.","Mở lại kỳ",
+      reason=>demoAuth.can("manage") && demoLedger.reopen(ledger,selected,demoAuth.current().username,reason));
+  }
+  if (action === "void" && demoAuth.can("write")) {
+    const asset = assets.find(item=>item.key === control.dataset.id);
+    if (asset) reasonForm("Hủy hiệu lực chứng từ","Chứng từ gốc và lý do hủy vẫn hiện trong lịch sử.","Hủy hiệu lực",
+      reason=>demoAuth.can("write") && demoLedger.voidLatest(ledger,asset,+control.dataset.index,demoAuth.current().username,reason));
+  }
   if (action === "export") exportWorkbook();
+  if (action === "export-archive") {
+    const item = ledger.archive.filter(record=>record.old.month === month)[+control.dataset.index];
+    if (item) exportWorkbook(item.old);
+  }
 });
 loginForm.addEventListener("submit", event => {
   event.preventDefault();
@@ -335,14 +455,27 @@ document.addEventListener("input", event => {
 });
 document.addEventListener("change", event => {
   if (event.target.id === "month" && event.target.value && event.target.checkValidity()) { month = event.target.value; render(); }
+  if (event.target.id === "asset-status") { assetStatus = event.target.value; render(); }
+  if (event.target.id === "report-department") { reportDepartment = event.target.value; render(); }
 });
-window.addEventListener("hashchange", () => { notice.replaceChildren(); render(); });
-window.addEventListener("storage", event => { if (demoAuth.sync(event)) render(); });
+window.addEventListener("hashchange", render);
+window.addEventListener("storage", event => {
+  if (event.key === storageKey || event.key === null) {
+    if (entry.open) entry.close();
+    ledger = load(); assets = ledger.assets;
+    render();
+  }
+  if (demoAuth.sync(event)) render();
+});
 
-function exportWorkbook() {
+function exportWorkbook(snapshot = null) {
   if (!demoAuth.can("read")) return;
-  const rows = [["Mã tài sản","Tên tài sản","Bộ phận","Nguyên giá (VND)","Khấu hao (VND)"],
-    ...allocations(month).map(({asset,department,amount}) => [asset.id,asset.name,departments[department],asset.cost,amount])];
+  const info = snapshot ? {
+    headers:["Mã tài sản","Tên tài sản","Bộ phận","Nguyên giá (VND)","Khấu hao (VND)"],
+    rows:snapshot.rows.map(row=>[row.code,row.name,departments[row.department],row.cost,row.amount])
+  } : reportData();
+  const title = snapshot ? "Bản chốt cũ" : reportNames[report];
+  const rows = [[title+" · "+monthLabel(snapshot?.month ?? month)],info.headers,...info.rows];
   const xml = value => escapeHtml(String(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,""));
   const sheet = rows.map(row => "<row>"+row.map(cell => typeof cell === "number" ? "<c><v>"+cell+"</v></c>" : '<c t="inlineStr"><is><t>'+xml(cell)+'</t></is></c>').join("")+"</row>").join("");
   const ss = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -351,13 +484,14 @@ function exportWorkbook() {
   const files = {
     "[Content_Types].xml": '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
     "_rels/.rels": '<Relationships xmlns="'+pr+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-    "xl/workbook.xml": '<workbook xmlns="'+ss+'" xmlns:r="'+rel+'"><sheets><sheet name="Phân bổ" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    "xl/workbook.xml": '<workbook xmlns="'+ss+'" xmlns:r="'+rel+'"><sheets><sheet name="Sổ Tài Sản" sheetId="1" r:id="rId1"/></sheets></workbook>',
     "xl/_rels/workbook.xml.rels": '<Relationships xmlns="'+pr+'"><Relationship Id="rId1" Type="'+rel+'/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
     "xl/worksheets/sheet1.xml": '<worksheet xmlns="'+ss+'"><sheetData>'+sheet+'</sheetData></worksheet>'
   };
   const url = URL.createObjectURL(zipFiles(files));
   const link = document.createElement("a");
-  link.href = url; link.download = "phan-bo-khau-hao-"+month+".xlsx";
+  const filePrefix = {allocation:"phan-bo-khau-hao",register:"so-tai-san-co-dinh",changes:"bao-cao-bien-dong"};
+  link.href = url; link.download = (snapshot ? "ban-chot-khau-hao" : filePrefix[report])+"-"+(snapshot?.month ?? month)+".xlsx";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
