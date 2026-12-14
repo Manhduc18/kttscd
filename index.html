@@ -6,21 +6,18 @@
   <meta name="description" content="Bản trình diễn tương tác của đồ án kế toán tài sản cố định Sổ Tài Sản.">
   <title>Sổ Tài Sản · Demo kế toán TSCĐ</title>
   <link rel="stylesheet" href="./bootstrap.min.css">
-  <link rel="stylesheet" href="./site.css">
-  <link rel="stylesheet" href="./demo.css?v=4">
+  <link rel="stylesheet" href="./office.css?v=1">
   <script src="./auth.js?v=3" defer></script>
   <script src="./ledger.js?v=3" defer></script>
   <script src="./samples.js?v=4" defer></script>
-  <script src="./app.js?v=4" defer></script>
+  <script src="./app.js?v=5" defer></script>
 </head>
 <body class="workspace">
   <main id="sign-in" class="login-layout">
     <section class="login-story">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">◈</span><span><strong>Sổ Tài Sản</strong><small>KẾ TOÁN TSCĐ</small></span></div>
-      <div class="login-story-copy"><h1>Kế toán<br>tài sản cố định</h1><p>Thử ghi nhận tài sản, theo dõi biến động và phân bổ khấu hao theo vai trò.</p></div>
-      <div class="login-graphic" aria-hidden="true">
-        <div class="graphic-card"><div class="graphic-top"><span class="graphic-icon">◈</span><div><i></i><i></i></div><b></b></div><div class="graphic-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-      </div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true">TS</span><span><strong>Sổ Tài Sản</strong><small>Kế toán TSCĐ</small></span></div>
+      <div class="login-story-copy"><h1>Kế toán tài sản <span>cố định</span></h1><p>Quản lý hồ sơ tài sản, chứng từ biến động và khấu hao theo kỳ.</p></div>
+      <div class="login-context"><span>Bản trình diễn</span><span>Dữ liệu mẫu · VND</span></div>
     </section>
     <section class="login-form-side">
       <div class="login-form-wrap">
@@ -45,16 +42,19 @@
     </section>
   </main>
   <aside id="workspace-nav" class="sidebar" hidden>
-    <a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true">◈</span><span><strong>Sổ Tài Sản</strong><small>KẾ TOÁN TSCĐ</small></span></a>
+    <a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true">TS</span><span><strong>Sổ Tài Sản</strong><small>Kế toán TSCĐ</small></span></a>
     <nav class="side-nav" aria-label="Điều hướng chính">
+      <span class="nav-caption" aria-hidden="true">Nghiệp vụ</span>
       <a class="nav-link" href="#overview">Tổng quan</a>
       <a class="nav-link" href="#assets">Tài sản cố định</a>
       <a class="nav-link" href="#movements">Biến động tài sản</a>
       <a class="nav-link" href="#reports">Khấu hao và báo cáo</a>
       <a id="users-link" class="nav-link" href="#users" hidden>Người dùng và phân quyền</a>
     </nav>
-    <a class="source-link" href="https://github.com/Manhduc18/manduc18kttscd.github.io">Mã nguồn ASP.NET Core</a>
-    <a class="source-link source-docs" href="https://github.com/Manhduc18/manduc18kttscd.github.io/blob/main/docs/phan-tich-nghiep-vu.md">Sơ đồ nghiệp vụ</a>
+    <div class="source-links">
+      <a class="source-link" href="https://github.com/Manhduc18/kttscd">Mã nguồn ASP.NET Core</a>
+      <a class="source-link" href="https://github.com/Manhduc18/kttscd/blob/main/docs/phan-tich-nghiep-vu.md">Sơ đồ nghiệp vụ</a>
+    </div>
   </aside>
   <div id="workspace-app" class="main-shell" hidden>
     <header class="topbar demo-topbar">
@@ -65,7 +65,7 @@
       </div>
     </header>
     <main class="content">
-      <div class="demo-note"><strong>Bản demo tương tác</strong><span>Thao tác trên dữ liệu giả lập, được lưu trong trình duyệt này.</span></div>
+      <div class="demo-note"><strong>Dữ liệu mẫu</strong><span>Thao tác được lưu trên trình duyệt này.</span></div>
       <div id="notice" role="status"></div>
       <div id="screen"></div>
     </main>

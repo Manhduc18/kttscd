@@ -77,21 +77,27 @@ function heading(title, description, controls = "") {
   return '<header class="page-heading"><div><h1>'+title+'</h1><p>'+description+'</p></div>'+controls+'</header>';
 }
 
-function rowTable(headers, rows) {
+function rowTable(headers, rows, numbers = []) {
   if (!rows.length) return '<div class="empty-state">Chưa có dòng phù hợp.</div>';
   return '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-    headers.map(label => '<th scope="col">'+label+'</th>').join("") + '</tr></thead><tbody>' +
-    rows.map(row => '<tr>'+row.map(cell => '<td>'+cell+'</td>').join("")+'</tr>').join("") +
+    headers.map((label,index) => '<th scope="col"'+(numbers.includes(index) ? ' class="number-cell"' : '')+'>'+label+'</th>').join("") + '</tr></thead><tbody>' +
+    rows.map(row => '<tr>'+row.map((cell,index) => '<td'+(numbers.includes(index) ? ' class="number-cell"' : '')+'>'+cell+'</td>').join("")+'</tr>').join("") +
     '</tbody></table></div>';
 }
 
-function movementTable(events) {
-  return rowTable(["Ngày hiệu lực","Tài sản","Nghiệp vụ","Bộ phận","Chứng từ","Diễn giải","Thu thanh lý"], events.map(event => [
-    dateLabel(event.date), assetLink(event.asset), '<span class="tag '+(event.voided ? "decrease" : event.kind)+'">'+(event.voided ? kinds[event.kind]+" · Đã hủy" : kinds[event.kind])+'</span>',
-    event.kind === "transfer" ? departments[event.from]+" → "+departments[event.target] : departments[event.target ?? event.from],
-    escapeHtml(event.document), escapeHtml(event.note ?? "")+(event.voided ? '<small class="cell-sub">Hủy bởi '+escapeHtml(event.voided.operator)+' · '+escapeHtml(event.voided.reason)+'</small>' : ""),
-    event.kind === "liquidation" ? money(event.proceeds) : "—"
-  ]));
+function movementTable(events, concise = false) {
+  const headers = concise ? ["Ngày hiệu lực","Tài sản","Nghiệp vụ","Chứng từ"] :
+    ["Ngày hiệu lực","Tài sản","Nghiệp vụ","Bộ phận","Chứng từ","Diễn giải","Thu thanh lý"];
+  const rows = events.map(event => {
+    const status = '<span class="tag '+(event.voided ? "decrease" : event.kind)+'">'+(event.voided ? kinds[event.kind]+" · Đã hủy" : kinds[event.kind])+'</span>';
+    const common = [dateLabel(event.date),assetLink(event.asset),status];
+    if (concise) return [...common,escapeHtml(event.document)];
+    return [...common,
+      event.kind === "transfer" ? departments[event.from]+" → "+departments[event.target] : departments[event.target ?? event.from],
+      escapeHtml(event.document),escapeHtml(event.note ?? "")+(event.voided ? '<small class="cell-sub">Hủy bởi '+escapeHtml(event.voided.operator)+' · '+escapeHtml(event.voided.reason)+'</small>' : ""),
+      event.kind === "liquidation" ? money(event.proceeds) : "—"];
+  });
+  return rowTable(headers,rows,concise ? [] : [6]);
 }
 
 function summary() {
@@ -104,12 +110,13 @@ function summary() {
   const scale = Math.max(1, ...bars.map(([,count]) => count));
   const trend = ledger.periods.slice(-6).map(period => [monthLabel(period.month),period.rows.reduce((sum,row)=>sum+row.amount,0)]);
   const trendScale = Math.max(1,...trend.map(([,amount])=>amount));
-  const primary = demoAuth.can("write") ? '<button class="btn btn-hero hero-actions" data-action="increase">Ghi tăng tài sản</button>' :
-    '<a class="btn btn-hero hero-actions" href="#assets">Tra cứu tài sản</a>';
-  return '<section class="dashboard-hero demo-hero"><div class="hero-copy"><div class="hero-date">'+dateLabel(today)+'</div><h1>Tổng quan tài sản</h1><p>Theo dõi chứng từ, khấu hao và giá trị còn lại của tài sản cố định.</p></div><div class="hero-orbit" aria-hidden="true"><div class="orbit-ring"></div><div class="orbit-tile">◈</div></div>'+primary+'</section>' +
-    '<section class="stats-grid">'+cards.map(([title,value], index) => '<article class="stat-card"><div class="stat-heading">'+title+'</div><strong class="stat-value">'+money(value)+'</strong><small>'+(index === 0 ? active.length+' tài sản đang quản lý' : 'Tài sản đang quản lý · VND')+'</small></article>').join("")+'</section>' +
-    '<div class="demo-cards"><article class="panel"><h2>Hồ sơ tài sản</h2><p>Tra cứu nguyên giá, bộ phận và tình trạng.</p><a class="text-link" href="#assets">Mở sổ tài sản</a></article><article class="panel"><h2>Điều chuyển và thanh lý</h2><p>Đối chiếu chứng từ và các lần biến động.</p><a class="text-link" href="#movements">Xem lịch sử</a></article><article class="panel"><h2>Báo cáo theo kỳ</h2><p>Xem khấu hao phân bổ và tải bảng Excel.</p><a class="text-link" href="#reports">Mở báo cáo</a></article></div>' +
-    '<div class="dashboard-grid"><section class="panel"><div class="panel-heading"><h2>Biến động gần đây</h2></div>'+movementTable(movements().slice(0,5))+'</section><section class="panel"><div class="panel-heading"><h2>Tài sản theo bộ phận</h2></div><div class="demo-chart">'+
+  const primary = demoAuth.can("write") ? '<button class="btn btn-primary" data-action="increase">Ghi tăng tài sản</button>' :
+    '<a class="btn btn-primary" href="#assets">Tra cứu tài sản</a>';
+  const last = demoLedger.latest(ledger);
+  const description = 'Ngày xem '+dateLabel(today)+(last ? ' · Kỳ đã chốt gần nhất '+monthLabel(last) : '');
+  return heading("Tổng quan tài sản",description,primary)+
+    '<section class="stats-grid">'+cards.map(([title,value], index) => '<article class="stat-card"><div class="stat-heading">'+title+'</div><strong class="stat-value">'+money(value)+'</strong><small>'+(index === 0 ? active.length+' tài sản đang quản lý' : 'VND · tài sản đang quản lý')+'</small></article>').join("")+'</section>' +
+    '<div class="dashboard-grid"><section class="panel"><div class="panel-heading"><h2>Biến động gần đây</h2><a class="text-link" href="#movements">Xem chứng từ</a></div>'+movementTable(movements().slice(0,6),true)+'</section><section class="panel"><div class="panel-heading"><h2>Tài sản theo bộ phận</h2></div><div class="demo-chart">'+
     bars.map(([dept,count])=>'<div><span>'+dept+'</span><i style="width:'+100*count/scale+'%"></i><strong>'+count+'</strong></div>').join("")+'</div></section></div>'+
     '<section class="panel section-gap"><div class="panel-heading"><div><h2>Khấu hao theo kỳ</h2><p>Chi phí phân bổ trong 6 kỳ đã chốt gần nhất</p></div><a class="text-link" href="#reports">Xem báo cáo</a></div>'+
     (trend.length ? '<div class="demo-chart trend-chart">'+trend.map(([label,amount])=>'<div><span>'+label+'</span><i style="width:'+100*amount/trendScale+'%"></i><strong>'+money(amount)+' ₫</strong></div>').join("")+'</div>' : '<div class="empty-state">Chưa có kỳ đã chốt.</div>')+'</section>';
@@ -153,7 +160,7 @@ function assetRows() {
         '<span class="tag '+(demoLedger.voided(asset) ? "decrease" : exit?.kind ?? "increase")+'">'+status+'</span>'];
       if (writer) row.push(controls);
       return row;
-  }));
+  }),[2,3]);
   const count = filtered.length ? (start+1)+"–"+(start+visible.length)+" / "+filtered.length+" tài sản" : "0 tài sản";
   return table+'<div class="table-footer"><strong>'+count+'</strong>'+
     (pages > 1 ? '<nav class="button-group" aria-label="Phân trang tài sản"><button class="btn btn-outline btn-sm" data-action="asset-page" data-step="-1" type="button" '+(assetPage===1 ? "disabled" : "")+'>Trang trước</button><span>Trang '+assetPage+'/'+pages+'</span><button class="btn btn-outline btn-sm" data-action="asset-page" data-step="1" type="button" '+(assetPage===pages ? "disabled" : "")+'>Trang sau</button></nav>' : "")+
@@ -258,7 +265,8 @@ function reportScreen() {
     '<div class="report-tabs" aria-label="Loại báo cáo">'+Object.entries(reportNames).map(([id,label])=>'<button class="btn '+(id===report ? "btn-primary" : "btn-outline")+'" type="button" data-action="report-type" data-report="'+id+'" aria-pressed="'+(id===report)+'">'+label+'</button>').join("")+'</div>'+
     '<section class="panel"><div class="demo-toolbar"><label class="field"><span>Kỳ báo cáo</span><input id="month" class="form-control" type="month" min="1900-01" max="'+currentMonth+'" value="'+month+'"></label><label class="field"><span>Bộ phận</span><select id="report-department" class="form-select"><option value="">Tất cả bộ phận</option>'+departments.map((label,index)=>'<option value="'+index+'" '+(String(index)===reportDepartment ? "selected" : "")+'>'+label+'</option>').join("")+'</select></label></div>'+
     '<div class="panel-heading"><div><h2>'+reportNames[report]+' · '+monthLabel(month)+'</h2><p>'+status+'</p></div></div>'+
-    rowTable(info.headers,info.rows.map(row=>row.map(value=>typeof value === "number" ? money(value) : escapeHtml(value))))+
+    rowTable(info.headers,info.rows.map(row=>row.map(value=>typeof value === "number" ? money(value) : escapeHtml(value))),
+      info.headers.map((_,index)=>index).filter(index=>info.rows.some(row=>typeof row[index] === "number")))+
     (selected ? '<div class="table-footer"><strong>Tổng phân bổ</strong><strong>'+money(info.rows.reduce((sum,row)=>sum+row[4],0))+' ₫</strong></div>' : "")+'</section>'+
     (selected && archive.length ? '<section class="panel section-gap"><div class="panel-heading"><h2>Nhật ký mở lại kỳ</h2></div>'+
       rowTable(["Người thực hiện","Lý do","Bản chốt cũ"],archive.map((item,index)=>[escapeHtml(item.operator),escapeHtml(item.reason),
