@@ -25,6 +25,9 @@
 .demo-chart > div { display: grid; grid-template-columns: minmax(85px, 135px) 1fr auto; align-items: center; gap: 10px; }
 .demo-chart span { color: var(--muted); }
 .demo-chart i { height: 10px; border-radius: 12px; background: linear-gradient(90deg,#7752e5,#ad94ff); max-width: 100%; }
+.demo-chart.trend-chart > div { grid-template-columns: minmax(55px,80px) minmax(0,1fr) minmax(105px,auto); }
+.asset-filters label { flex: 1; }
+.asset-filters label:first-child { flex: 1.5; }
 dialog { width: min(100% - 26px,650px); border: 1px solid var(--line); padding: 0; border-radius: 16px; color: var(--ink); max-height: 92vh; }
 dialog::backdrop { background: #19162988; }
 dialog h2 { margin: 0; font-size: 20px; }

@@ -1,7 +1,6 @@
 "use strict";
 
-const departments = ["Hành chính", "Kế toán", "Công nghệ thông tin", "Vận hành"];
-const categories = ["Thiết bị công nghệ", "Thiết bị văn phòng", "Phương tiện", "Máy móc"];
+const { departments, categories } = demoSamples;
 const labels = { overview: "Tổng quan", assets: "Tài sản cố định", movements: "Biến động", reports: "Khấu hao và báo cáo", users: "Người dùng và phân quyền" };
 const kinds = { increase: "Ghi tăng", transfer: "Điều chuyển", decrease: "Ghi giảm", liquidation: "Thanh lý" };
 const storageKey = "sotaisan-interview-ledger-v3";
@@ -19,6 +18,10 @@ let month = offsetMonth(currentMonth, -1);
 let report = "allocation";
 let reportDepartment = "";
 let assetStatus = "current";
+let assetDepartment = "";
+let assetCategory = "";
+let assetPage = 1;
+const assetPageSize = 12;
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
@@ -32,41 +35,30 @@ function dateLabel(value) { return value.split("-").reverse().join("/"); }
 function monthLabel(value) { return value.split("-").reverse().join("/"); }
 function money(value) { return number.format(value); }
 
-function seed() {
-  const start = offsetMonth(currentMonth, -5);
-  const sample = [
-    ["Máy chủ Dell PowerEdge", 220000000, 2, 0, 36],
-    ["Máy in Canon imageRUNNER", 48000000, 0, 1, 60],
-    ["Xe tải Isuzu QKR", 685000000, 3, 2, 96],
-    ["Máy phát điện công nghiệp", 318000000, 3, 3, 84],
-    ["Máy trạm HP Z4 G5", 78000000, 2, 0, 36],
-    ["Bộ nội thất phòng họp", 85000000, 0, 1, 60]
-  ];
-  const result = sample.map(([name,cost,dept,category,life], i) => {
-    const date = offsetMonth(start, Math.floor(i / 2)) + "-01";
-    const id = "TS-00" + (i+1);
-    return { id, name, cost, dept, category, life, residual: 0, date,
-      events: [{ kind: "increase", date, target: dept, document: "GT-00" + (i+1), note: "Dữ liệu minh họa" }] };
-  });
-  result[1].events.push({kind:"transfer", date:offsetMonth(currentMonth,-1)+"-11", from:0, target:1, document:"DC-001", note:"Bàn giao cho phòng kế toán"});
-  result[5].events.push({kind:"liquidation",date:currentMonth+"-01",from:0,proceeds:10000000,document:"TL-001",note:"Thay thế nội thất"});
-  return result;
-}
-
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (saved?.assets && saved?.periods && saved?.archive) return saved;
+    if (saved?.assets && saved?.periods && saved?.archive) {
+      const revision = saved.sampleRevision;
+      const upgraded = demoSamples.upgrade(saved,currentMonth,today);
+      if (revision !== upgraded.sampleRevision) persist(upgraded);
+      return upgraded;
+    }
     const previous = JSON.parse(localStorage.getItem("sotaisan-interview-demo-v1"));
-    if (Array.isArray(previous)) return demoLedger.initial(previous, currentMonth);
+    if (Array.isArray(previous)) {
+      const upgraded = demoSamples.upgrade(demoLedger.initial(previous,currentMonth),currentMonth,today);
+      persist(upgraded);
+      return upgraded;
+    }
   } catch { /* Storage can be unavailable in private browsers. */ }
-  return demoLedger.initial(seed(), currentMonth);
+  return demoSamples.create(currentMonth,today);
 }
 
-function save() {
-  try { localStorage.setItem(storageKey, JSON.stringify(ledger)); }
+function persist(data) {
+  try { localStorage.setItem(storageKey, JSON.stringify(data)); }
   catch { /* The demo remains usable for this session. */ }
 }
+function save() { persist(ledger); }
 
 const exitEvent = demoLedger.exit;
 const locationAt = demoLedger.departmentAt;
@@ -110,38 +102,78 @@ function summary() {
   const cards = [["Tổng tài sản",registered.length],["Tổng nguyên giá",cost],["Khấu hao lũy kế đã chốt",depreciation],["Giá trị còn lại đã chốt",cost-depreciation]];
   const bars = departments.map((dept, index) => [dept, active.filter(asset => locationAt(asset, "9999-01-01") === index).length]);
   const scale = Math.max(1, ...bars.map(([,count]) => count));
+  const trend = ledger.periods.slice(-6).map(period => [monthLabel(period.month),period.rows.reduce((sum,row)=>sum+row.amount,0)]);
+  const trendScale = Math.max(1,...trend.map(([,amount])=>amount));
   const primary = demoAuth.can("write") ? '<button class="btn btn-hero hero-actions" data-action="increase">Ghi tăng tài sản</button>' :
     '<a class="btn btn-hero hero-actions" href="#assets">Tra cứu tài sản</a>';
   return '<section class="dashboard-hero demo-hero"><div class="hero-copy"><div class="hero-date">'+dateLabel(today)+'</div><h1>Tổng quan tài sản</h1><p>Theo dõi chứng từ, khấu hao và giá trị còn lại của tài sản cố định.</p></div><div class="hero-orbit" aria-hidden="true"><div class="orbit-ring"></div><div class="orbit-tile">◈</div></div>'+primary+'</section>' +
     '<section class="stats-grid">'+cards.map(([title,value], index) => '<article class="stat-card"><div class="stat-heading">'+title+'</div><strong class="stat-value">'+money(value)+'</strong><small>'+(index === 0 ? active.length+' tài sản đang quản lý' : 'Tài sản đang quản lý · VND')+'</small></article>').join("")+'</section>' +
     '<div class="demo-cards"><article class="panel"><h2>Hồ sơ tài sản</h2><p>Tra cứu nguyên giá, bộ phận và tình trạng.</p><a class="text-link" href="#assets">Mở sổ tài sản</a></article><article class="panel"><h2>Điều chuyển và thanh lý</h2><p>Đối chiếu chứng từ và các lần biến động.</p><a class="text-link" href="#movements">Xem lịch sử</a></article><article class="panel"><h2>Báo cáo theo kỳ</h2><p>Xem khấu hao phân bổ và tải bảng Excel.</p><a class="text-link" href="#reports">Mở báo cáo</a></article></div>' +
     '<div class="dashboard-grid"><section class="panel"><div class="panel-heading"><h2>Biến động gần đây</h2></div>'+movementTable(movements().slice(0,5))+'</section><section class="panel"><div class="panel-heading"><h2>Tài sản theo bộ phận</h2></div><div class="demo-chart">'+
-    bars.map(([dept,count])=>'<div><span>'+dept+'</span><i style="width:'+100*count/scale+'%"></i><strong>'+count+'</strong></div>').join("")+'</div></section></div>';
+    bars.map(([dept,count])=>'<div><span>'+dept+'</span><i style="width:'+100*count/scale+'%"></i><strong>'+count+'</strong></div>').join("")+'</div></section></div>'+
+    '<section class="panel section-gap"><div class="panel-heading"><div><h2>Khấu hao theo kỳ</h2><p>Chi phí phân bổ trong 6 kỳ đã chốt gần nhất</p></div><a class="text-link" href="#reports">Xem báo cáo</a></div>'+
+    (trend.length ? '<div class="demo-chart trend-chart">'+trend.map(([label,amount])=>'<div><span>'+label+'</span><i style="width:'+100*amount/trendScale+'%"></i><strong>'+money(amount)+' ₫</strong></div>').join("")+'</div>' : '<div class="empty-state">Chưa có kỳ đã chốt.</div>')+'</section>';
+}
+
+function searchText(value) {
+  return value.toLocaleLowerCase("vi").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d");
+}
+
+function assetMatches(asset,query) {
+  if (!searchText(asset.id+" "+asset.name).includes(query)) return false;
+  if (assetDepartment !== "" && locationAt(asset,"9999-01-01") !== Number(assetDepartment)) return false;
+  if (assetCategory !== "" && asset.category !== Number(assetCategory)) return false;
+  if (assetStatus === "voided") return demoLedger.voided(asset);
+  if (demoLedger.voided(asset)) return false;
+  if (assetStatus === "retired") return Boolean(exitEvent(asset));
+  if (assetStatus === "active") return !exitEvent(asset);
+  if (assetStatus === "complete") return !exitEvent(asset) && demoLedger.posted(ledger,asset.key) >= asset.cost-asset.residual;
+  return true;
 }
 
 function assetRows() {
-  const query = search.trim().toLocaleLowerCase("vi");
+  const query = searchText(search.trim());
   const writer = demoAuth.can("write");
   const columns = ["Tài sản","Bộ phận","Nguyên giá (VND)","Giá trị còn lại (VND)","Trạng thái"];
   if (writer) columns.push("Thao tác");
-  return rowTable(columns,
-    assets.filter(asset => (asset.id+" "+asset.name).toLocaleLowerCase("vi").includes(query) &&
-      (assetStatus === "voided" ? demoLedger.voided(asset) : !demoLedger.voided(asset) && (assetStatus !== "retired" || exitEvent(asset)))).map(asset => {
+  const filtered = assets.filter(asset=>assetMatches(asset,query));
+  const pages = Math.max(1,Math.ceil(filtered.length/assetPageSize));
+  assetPage = Math.min(pages,Math.max(1,assetPage));
+  const start = (assetPage-1)*assetPageSize;
+  const visible = filtered.slice(start,start+assetPageSize);
+  const table = rowTable(columns,visible.map(asset => {
       const exit = exitEvent(asset);
       const id = escapeHtml(asset.id);
       const controls = movementButtons(asset);
+      const posted = demoLedger.posted(ledger,asset.key);
+      const status = demoLedger.voided(asset) ? "Ghi tăng đã hủy" : exit ? kinds[exit.kind] :
+        posted >= asset.cost-asset.residual ? "Đã khấu hao hết" : "Đang sử dụng";
       const row = [assetLink(asset)+"<small class='cell-sub'>"+id+" · "+categories[asset.category]+"</small>", departments[locationAt(asset,"9999-01-01")], money(asset.cost),
-        demoLedger.voided(asset) ? "—" : money(asset.cost-(exit ? accrued(asset,exit.date) : demoLedger.posted(ledger,asset.key))),
-        '<span class="tag '+(demoLedger.voided(asset) ? "decrease" : exit?.kind ?? "increase")+'">'+(demoLedger.voided(asset) ? "Ghi tăng đã hủy" : exit ? kinds[exit.kind] : "Đang sử dụng")+'</span>'];
+        demoLedger.voided(asset) ? "—" : money(asset.cost-(exit ? accrued(asset,exit.date) : posted)),
+        '<span class="tag '+(demoLedger.voided(asset) ? "decrease" : exit?.kind ?? "increase")+'">'+status+'</span>'];
       if (writer) row.push(controls);
       return row;
-    }));
+  }));
+  const count = filtered.length ? (start+1)+"–"+(start+visible.length)+" / "+filtered.length+" tài sản" : "0 tài sản";
+  return table+'<div class="table-footer"><strong>'+count+'</strong>'+
+    (pages > 1 ? '<nav class="button-group" aria-label="Phân trang tài sản"><button class="btn btn-outline btn-sm" data-action="asset-page" data-step="-1" type="button" '+(assetPage===1 ? "disabled" : "")+'>Trang trước</button><span>Trang '+assetPage+'/'+pages+'</span><button class="btn btn-outline btn-sm" data-action="asset-page" data-step="1" type="button" '+(assetPage===pages ? "disabled" : "")+'>Trang sau</button></nav>' : "")+
+    '</div>';
+}
+
+function filterOptions(values,selected,allLabel) {
+  return '<option value="">'+allLabel+'</option>'+values.map((label,index)=>
+    '<option value="'+index+'" '+(String(index)===selected ? "selected" : "")+'>'+label+'</option>').join("");
 }
 
 function assetScreen() {
   const create = demoAuth.can("write") ? '<button class="btn btn-primary" data-action="increase">Ghi tăng tài sản</button>' : "";
+  const statuses = [["current","Đang hoặc đã quản lý"],["active","Đang quản lý"],["complete","Đã khấu hao hết"],["retired","Đã ghi giảm / thanh lý"],["voided","Ghi tăng đã hủy"]];
   return heading("Tài sản cố định","Tra cứu nguyên giá, bộ phận và tình trạng tài sản.",create) +
-    '<section class="panel"><div class="demo-toolbar"><label class="field"><span>Tìm theo tên hoặc mã</span><input id="search" class="form-control" type="search" value="'+escapeHtml(search)+'" placeholder="VD: Máy chủ"></label><label class="field"><span>Trạng thái</span><select id="asset-status" class="form-select">'+[['current','Đang hoặc đã quản lý'],['retired','Đã ghi giảm / thanh lý'],['voided','Ghi tăng đã hủy']].map(([key,label])=>'<option value="'+key+'" '+(key === assetStatus ? 'selected' : '')+'>'+label+'</option>').join('')+'</select></label></div><div id="asset-rows">'+assetRows()+'</div></section>';
+    '<section class="panel"><div class="demo-toolbar asset-filters"><label class="field"><span>Tìm theo tên hoặc mã</span><input id="search" class="form-control" type="search" value="'+escapeHtml(search)+'" placeholder="VD: Máy chủ"></label>'+
+    '<label class="field"><span>Bộ phận</span><select id="asset-department" class="form-select">'+filterOptions(departments,assetDepartment,"Tất cả bộ phận")+'</select></label>'+
+    '<label class="field"><span>Nhóm tài sản</span><select id="asset-category" class="form-select">'+filterOptions(categories,assetCategory,"Tất cả nhóm")+'</select></label>'+
+    '<label class="field"><span>Trạng thái</span><select id="asset-status" class="form-select">'+statuses.map(([key,label])=>'<option value="'+key+'" '+(key===assetStatus ? "selected" : "")+'>'+label+'</option>').join("")+'</select></label>'+
+    '</div><div id="asset-rows" aria-live="polite">'+assetRows()+'</div></section>';
 }
 
 function assetLink(asset) {
@@ -400,11 +432,16 @@ document.addEventListener("click", event => {
   if (!demoAuth.can("read")) return;
   if (action === "close") entry.close();
   if (action === "reset" && demoAuth.can("manage") && confirm("Khôi phục tài sản và vai trò mẫu trên trình duyệt này?")) {
-    demoAuth.reset(); ledger = demoLedger.initial(seed(),currentMonth); assets = ledger.assets;
+    demoAuth.reset(); ledger = demoSamples.create(currentMonth,today); assets = ledger.assets;
     month = offsetMonth(currentMonth,-1); report = "allocation"; reportDepartment = ""; assetStatus = "current"; search = "";
+    assetDepartment = ""; assetCategory = ""; assetPage = 1;
     save(); render(); toast("Đã khôi phục tài sản, các kỳ và vai trò mẫu.");
   }
   if (Object.hasOwn(kinds,action)) openForm(action,assets.find(asset => asset.key === control.dataset.id));
+  if (action === "asset-page" && document.querySelector("#asset-rows")) {
+    assetPage += Number(control.dataset.step);
+    document.querySelector("#asset-rows").innerHTML = assetRows();
+  }
   if (action === "report-type" && Object.hasOwn(reportNames,control.dataset.report)) { report = control.dataset.report; render(); }
   if (action === "post-period" && demoAuth.can("write") && month === demoLedger.next(ledger) && month < currentMonth &&
       confirm("Chốt tháng "+monthLabel(month)+"? Các chứng từ của kỳ sẽ được khóa.")) {
@@ -451,11 +488,13 @@ screen.addEventListener("submit", event => {
   }
 });
 document.addEventListener("input", event => {
-  if (event.target.id === "search") { search = event.target.value; document.querySelector("#asset-rows").innerHTML = assetRows(); }
+  if (event.target.id === "search") { search = event.target.value; assetPage = 1; document.querySelector("#asset-rows").innerHTML = assetRows(); }
 });
 document.addEventListener("change", event => {
   if (event.target.id === "month" && event.target.value && event.target.checkValidity()) { month = event.target.value; render(); }
-  if (event.target.id === "asset-status") { assetStatus = event.target.value; render(); }
+  if (event.target.id === "asset-status") { assetStatus = event.target.value; assetPage = 1; render(); }
+  if (event.target.id === "asset-department") { assetDepartment = event.target.value; assetPage = 1; render(); }
+  if (event.target.id === "asset-category") { assetCategory = event.target.value; assetPage = 1; render(); }
   if (event.target.id === "report-department") { reportDepartment = event.target.value; render(); }
 });
 window.addEventListener("hashchange", render);
