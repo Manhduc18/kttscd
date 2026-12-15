@@ -3,17 +3,17 @@
     ViewData["Title"] = "Tổng quan";
     var writer = User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Accountant);
     var totalCost = Model.Cost - Model.Depreciation;
-    var stats = new (string Label, string Value, string Note, string Icon, string Accent)[]
+    var stats = new (string Label, string Value, string Note)[]
     {
-        ("Tổng tài sản", Ui.Money(Model.Total), $"{Model.Active} tài sản hiện quản lý", "box", "violet"),
-        ("Tổng nguyên giá", Ui.Money(Model.Cost), "Tài sản hiện quản lý · VND", "wallet", "blue"),
-        ("Khấu hao lũy kế", Ui.Money(Model.Depreciation), "Theo các kỳ đã chốt · VND", "down", "amber"),
-        ("Giá trị còn lại", Ui.Money(totalCost), "Tài sản hiện quản lý · VND", "pulse", "mint")
+        ("Tổng tài sản", Ui.Money(Model.Total), $"{Model.Active} tài sản hiện quản lý"),
+        ("Tổng nguyên giá", Ui.Money(Model.Cost), "Tài sản hiện quản lý · VND"),
+        ("Khấu hao lũy kế", Ui.Money(Model.Depreciation), "Theo các kỳ đã chốt · VND"),
+        ("Giá trị còn lại", Ui.Money(totalCost), "Tài sản hiện quản lý · VND")
     };
     var maximum = Math.Max(1_000_000m, Model.Months.Max(x => x.Amount));
     var step = Math.Pow(10, Math.Floor(Math.Log10((double)maximum)));
     var chartMax = (decimal)(Math.Ceiling((double)maximum / step) * step);
-    var palette = new[] { "#7454e8", "#15a98d", "#f6a84c", "#5f8ff3", "#dc6aaf", "#8e98b1" };
+    var palette = new[] { "#28577d", "#477698", "#648caa", "#87a4bc", "#a6bbcf", "#d4e0eb" };
     var groups = Model.Groups.Count <= 6 ? Model.Groups.ToList() : Model.Groups.Take(5)
         .Append(new GroupPoint("Nhóm khác", Model.Groups.Skip(5).Sum(x => x.Count))).ToList();
     var offset = 0m;
@@ -24,23 +24,21 @@
         segments.Add(FormattableString.Invariant($"{palette[i]} {offset:0.####}% {end:0.####}%"));
         offset = end;
     }
-    var donut = segments.Count == 0 ? "#eeedf5" : $"conic-gradient({string.Join(", ", segments)})";
+    var donut = segments.Count == 0 ? "#e7edf3" : $"conic-gradient({string.Join(", ", segments)})";
 }
-<section class="dashboard-hero">
-    <div class="hero-copy">
-        <div class="hero-date"><partial name="_Icon" model="@("calendar")" /> @Ui.Date(Ui.Today)</div>
+<section class="page-heading">
+    <div>
         <h1>Tổng quan tài sản</h1>
-        <p>Theo dõi tài sản, biến động và khấu hao trong một sổ.</p>
+        <p>Số liệu đến @Ui.Date(Ui.Today)</p>
     </div>
-    <div class="hero-orbit" aria-hidden="true"><div class="orbit-ring"></div><div class="orbit-tile"><partial name="_Icon" model="@("logo")" /></div><i></i><b></b></div>
-    <div class="hero-actions">
+    <div class="button-group">
         @if (writer)
         {
-            <a class="btn btn-hero" asp-controller="Assets" asp-action="Create"><partial name="_Icon" model="@("plus")" /> Ghi tăng tài sản</a>
+            <a class="btn btn-primary" asp-controller="Assets" asp-action="Create"><partial name="_Icon" model="@("plus")" /> Ghi tăng tài sản</a>
         }
         else
         {
-            <a class="btn btn-hero" asp-controller="Assets" asp-action="Index">Xem tài sản <partial name="_Icon" model="@("arrow")" /></a>
+            <a class="btn btn-outline" asp-controller="Assets" asp-action="Index">Xem tài sản <partial name="_Icon" model="@("arrow")" /></a>
         }
     </div>
 </section>
@@ -48,7 +46,7 @@
     @foreach (var stat in stats)
     {
         <article class="stat-card">
-            <div class="stat-heading"><span class="stat-icon @stat.Accent"><partial name="_Icon" model="stat.Icon" /></span><span>@stat.Label</span></div>
+            <div class="stat-heading">@stat.Label</div>
             <strong class="stat-value">@stat.Value</strong>
             <small>@stat.Note</small>
         </article>

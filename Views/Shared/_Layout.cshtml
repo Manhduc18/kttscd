@@ -20,7 +20,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#161328" />
+    <meta name="theme-color" content="#18283b" />
     <title>@ViewData["Title"] · Sổ Tài Sản</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
@@ -48,7 +48,6 @@
                 <a class="nav-link @(controller == "Admin" && action != "Catalogs" ? "selected" : "")" asp-controller="Admin" asp-action="Index"><partial name="_Icon" model="@("users")" /> Người dùng</a>
             }
         </nav>
-        <div class="side-foot"><span class="side-foot-icon"><partial name="_Icon" model="@("shield")" /></span><div><strong>Phân quyền</strong><small>@Roles.Label(role)</small></div></div>
     </aside>
     <div class="mobile-overlay" data-nav-close></div>
     <div class="main-shell">

@@ -1,6 +1,15 @@
-# Sổ Tài Sản 1.0.0
+# Sổ Tài Sản · Kế toán tài sản cố định
 
-Website tiếng Việt cho đồ án kế toán tài sản cố định. Dự án sử dụng C#, ASP.NET Core MVC trên .NET 8, Entity Framework Core, SQL Server và Bootstrap.
+Quản lý tài sản từ ghi tăng đến ghi giảm hoặc thanh lý, phân bổ khấu hao theo bộ phận, chốt kỳ và xuất báo cáo Excel.
+
+[Mở website online](https://manhduc18.github.io/kttscd/) · [Hồ sơ dự án và kịch bản phỏng vấn](docs/ho-so-du-an.md) · [Phân tích nghiệp vụ và sơ đồ](docs/phan-tich-nghiep-vu.md)
+
+| Phiên bản | Cách xem |
+| --- | --- |
+| **Online** | Chọn **Người xem** rồi bấm **Đăng nhập**. Có dashboard và dữ liệu mẫu. Thao tác và quyền mẫu được xử lý trong trình duyệt. |
+| **ASP.NET Core** | Chạy trên Windows theo hướng dẫn bên dưới. Dùng MVC trên .NET 8, Entity Framework Core, SQL Server và Bootstrap. Xác thực cookie và phân quyền được xử lý trên máy chủ. |
+
+![Trang tổng quan phiên bản online](docs/bang-chung/tong-quan-online.jpg)
 
 ## Chạy trên Windows
 
@@ -12,7 +21,7 @@ dotnet restore
 dotnet run --launch-profile http
 ```
 
-Mở [Sổ Tài Sản trên máy này](http://localhost:5065). Chọn **Vào bản demo** để vào với quyền quản trị, hoặc chọn một trong hai vai trò kế toán và người xem. Dữ liệu phát triển được khởi tạo vào cơ sở dữ liệu `SoTaiSanDemo`, gồm chứng từ mẫu và sáu kỳ khấu hao đã chốt. Sổ phát triển lưu các thao tác mới giữa các lần chạy. Các nút đăng nhập minh họa xuất hiện khi chạy môi trường Development, bật `Demo:Enabled` và truy cập từ chính máy đang chạy ứng dụng.
+Mở [Sổ Tài Sản trên máy này](http://localhost:5065). Chọn vai trò **Quản trị viên**, **Kế toán** hoặc **Người xem** trong khu vực tài khoản mẫu. Dữ liệu phát triển được khởi tạo vào cơ sở dữ liệu `SoTaiSanDemo`, gồm chứng từ mẫu và sáu kỳ khấu hao đã chốt. Sổ phát triển lưu các thao tác mới giữa các lần chạy. Các nút đăng nhập mẫu xuất hiện khi chạy môi trường Development, bật `Demo:Enabled` và truy cập từ chính máy đang chạy ứng dụng.
 
 Nếu dùng SQL Server khác, đặt biến môi trường `ConnectionStrings__Assets` bằng chuỗi kết nối của máy chủ trước khi chạy. Dùng một cơ sở dữ liệu riêng cho dự án. Tài khoản kết nối cần quyền tạo bảng và quyền tạo cơ sở dữ liệu nếu cơ sở dữ liệu chưa tồn tại. Ứng dụng dùng EF Core để tạo lược đồ khi khởi chạy lần đầu. [Tài liệu nhà cung cấp SQL Server cho EF Core](https://learn.microsoft.com/en-us/ef/core/providers/sql-server/)
 

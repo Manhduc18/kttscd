@@ -6,18 +6,9 @@
     <section class="login-story">
         <div class="brand"><span class="brand-mark"><partial name="_Icon" model="@("logo")" /></span><span><strong>Sổ Tài Sản</strong><small>KẾ TOÁN TSCĐ</small></span></div>
         <div class="login-story-copy"><h1>Kế toán tài sản<br />cố định</h1><p>Quản lý hồ sơ tài sản, theo dõi khấu hao và lập báo cáo theo kỳ.</p></div>
-        <div class="login-graphic" aria-hidden="true">
-            <div class="graphic-card">
-                <div class="graphic-top"><span class="graphic-icon"><partial name="_Icon" model="@("chart")" /></span><div><i></i><i></i></div><b></b></div>
-                <div class="graphic-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-            </div>
-            <span class="graphic-float"><partial name="_Icon" model="@("box")" /></span>
-            <span class="graphic-float graphic-float-small"><partial name="_Icon" model="@("check")" /></span>
-        </div>
     </section>
     <section class="login-form-side">
         <div class="login-form-wrap">
-            <span class="stat-icon violet login-lock"><partial name="_Icon" model="@("lock")" /></span>
             <h2>Đăng nhập</h2>
             <p>Dùng tài khoản được cấp để vào sổ tài sản.</p>
             <form asp-action="Login" method="post" class="login-form">
@@ -30,10 +21,10 @@
             @if (ViewBag.Demo == true)
             {
                 <div class="demo-section">
-                    <div>Dùng dữ liệu minh họa</div>
+                    <div>Tài khoản mẫu</div>
                     <form asp-action="Demo" method="post">
                         <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
-                        <button class="btn btn-outline demo-primary" type="submit" name="role" value="@Roles.Admin"><partial name="_Icon" model="@("shield")" /> Vào bản demo</button>
+                        <button class="btn btn-outline demo-primary" type="submit" name="role" value="@Roles.Admin"><partial name="_Icon" model="@("shield")" /> Quản trị viên</button>
                         <div class="demo-roles"><button class="text-button" type="submit" name="role" value="@Roles.Accountant">Vai trò kế toán</button><button class="text-button" type="submit" name="role" value="@Roles.Viewer">Vai trò người xem</button></div>
                     </form>
                 </div>
