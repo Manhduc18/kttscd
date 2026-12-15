@@ -271,10 +271,10 @@ function usersScreen(current) {
       locked ? "—" : '<form class="account-controls" data-user-role="'+account.username+'"><label class="visually-hidden" for="role-'+account.username+'">Vai trò của '+account.username+'</label><select class="form-select" id="role-'+account.username+'" name="role">'+roleOptions+'</select><label><input type="checkbox" name="enabled" '+(account.enabled ? "checked" : "")+'> Hoạt động</label><button class="btn btn-outline btn-sm" type="submit">Lưu</button></form>'
     ];
   });
-  return heading("Người dùng và phân quyền","Đổi vai trò hoặc khóa tài khoản mẫu trên trình duyệt này.",
-    '<button class="btn btn-outline" type="button" data-action="reset">Đặt lại bản demo</button>') +
+  return heading("Người dùng và phân quyền","Quản lý vai trò và trạng thái tài khoản.",
+    '<button class="btn btn-outline" type="button" data-action="reset">Khôi phục dữ liệu mẫu</button>') +
     '<section class="panel">'+rowTable(["Tài khoản","Vai trò","Trạng thái","Phân quyền"],rows)+'</section>'+
-    '<div class="demo-cards permissions-grid"><article class="panel"><h2>Quản trị viên</h2><p>Thực hiện nghiệp vụ và quản lý vai trò của các tài khoản mẫu.</p></article><article class="panel"><h2>Kế toán</h2><p>Ghi tăng, điều chuyển, ghi giảm, thanh lý và xuất báo cáo.</p></article><article class="panel"><h2>Người xem</h2><p>Tra cứu tài sản, chứng từ, khấu hao và xuất báo cáo.</p></article></div>';
+    '<div class="permissions-grid"><article class="panel"><h2>Quản trị viên</h2><p>Thực hiện nghiệp vụ và quản lý quyền truy cập.</p></article><article class="panel"><h2>Kế toán</h2><p>Ghi tăng, điều chuyển, ghi giảm, thanh lý và xuất báo cáo.</p></article><article class="panel"><h2>Người xem</h2><p>Tra cứu tài sản, chứng từ, khấu hao và xuất báo cáo.</p></article></div>';
 }
 
 function render() {
@@ -424,7 +424,7 @@ document.addEventListener("click", event => {
   }
   if (!demoAuth.can("read")) return;
   if (action === "close") entry.close();
-  if (action === "reset" && demoAuth.can("manage") && confirm("Khôi phục tài sản và vai trò mẫu trên trình duyệt này?")) {
+  if (action === "reset" && demoAuth.can("manage") && confirm("Thao tác này sẽ thay thế tài sản, kỳ khấu hao và quyền tài khoản đã lưu trên trình duyệt này bằng dữ liệu mẫu. Bạn có muốn tiếp tục?")) {
     demoAuth.reset(); ledger = demoSamples.create(currentMonth,today); assets = ledger.assets;
     month = offsetMonth(currentMonth,-1); report = "allocation"; reportDepartment = ""; assetStatus = "current"; search = "";
     assetDepartment = ""; assetCategory = ""; assetPage = 1;
@@ -468,7 +468,7 @@ loginForm.addEventListener("submit", event => {
   const input = new FormData(loginForm);
   const error = document.querySelector("#login-error");
   if (!demoAuth.signIn(input.get("username"), input.get("password"))) {
-    error.textContent = "Sai tên đăng nhập, mật khẩu hoặc tài khoản mẫu đã bị khóa.";
+    error.textContent = "Sai tên đăng nhập, mật khẩu hoặc tài khoản đã bị khóa.";
     return;
   }
   error.textContent = "";

@@ -3,41 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Bản trình diễn tương tác của đồ án kế toán tài sản cố định Sổ Tài Sản.">
-  <title>Sổ Tài Sản · Demo kế toán TSCĐ</title>
+  <meta name="description" content="Sổ Tài Sản hỗ trợ quản lý tài sản cố định, chứng từ biến động, phân bổ khấu hao và lập báo cáo theo kỳ.">
+  <title>Sổ Tài Sản · Kế toán tài sản cố định</title>
   <link rel="stylesheet" href="./bootstrap.min.css">
-  <link rel="stylesheet" href="./office.css?v=3">
+  <link rel="stylesheet" href="./office.css?v=4">
   <script src="./auth.js?v=3" defer></script>
   <script src="./ledger.js?v=3" defer></script>
   <script src="./samples.js?v=4" defer></script>
   <script src="./dashboard.js?v=2" defer></script>
-  <script src="./app.js?v=6" defer></script>
+  <script src="./app.js?v=7" defer></script>
 </head>
 <body class="workspace">
   <main id="sign-in" class="login-layout">
     <section class="login-story">
       <div class="brand"><span class="brand-mark" aria-hidden="true">TS</span><span><strong>Sổ Tài Sản</strong><small>Kế toán TSCĐ</small></span></div>
       <div class="login-story-copy"><h1>Kế toán tài sản <span>cố định</span></h1><p>Quản lý hồ sơ tài sản, chứng từ biến động và khấu hao theo kỳ.</p></div>
-      <div class="login-context"><span>Bản trình diễn</span><span>Dữ liệu mẫu · VND</span></div>
     </section>
     <section class="login-form-side">
       <div class="login-form-wrap">
-        <h2>Đăng nhập bản demo</h2>
-        <p>Chọn một tài khoản mẫu để thử quyền của vai trò đó.</p>
+        <h2>Đăng nhập</h2>
         <form id="login-form" class="login-form">
           <label class="field"><span>Tên đăng nhập</span><input class="form-control" name="username" autocomplete="username" maxlength="32" required></label>
-          <label class="field"><span>Mật khẩu demo</span><input class="form-control" name="password" type="password" autocomplete="off" maxlength="64" required></label>
+          <label class="field"><span>Mật khẩu</span><input class="form-control" name="password" type="password" autocomplete="off" maxlength="64" required></label>
           <p id="login-error" class="form-error" role="alert"></p>
           <button class="btn btn-primary" type="submit">Đăng nhập</button>
         </form>
-        <section class="demo-section" aria-label="Tài khoản mẫu">
-          <div>Mật khẩu chung: <code>Demo@12345</code></div>
+        <section class="login-accounts" aria-labelledby="sample-accounts-title">
+          <h3 id="sample-accounts-title">Tài khoản mẫu</h3>
+          <p>Chọn vai trò để điền thông tin đăng nhập.</p>
           <div class="login-samples">
             <button class="btn btn-outline btn-sm" data-account="admin" type="button"><span>Quản trị viên</span><small>admin</small></button>
             <button class="btn btn-outline btn-sm" data-account="ketoan" type="button"><span>Kế toán</span><small>ketoan</small></button>
             <button class="btn btn-outline btn-sm" data-account="nguoixem" type="button"><span>Người xem</span><small>nguoixem</small></button>
           </div>
-          <small class="muted">Đăng nhập và phân quyền được mô phỏng trong trình duyệt. Hãy dùng tài khoản mẫu ở trên.</small>
+          <small class="muted">Phiên bản trực tuyến dùng dữ liệu mẫu. Các thay đổi được lưu trên trình duyệt này.</small>
         </section>
       </div>
     </section>
@@ -66,12 +65,11 @@
       </div>
     </header>
     <main class="content">
-      <div class="demo-note"><strong>Dữ liệu mẫu</strong><span>Thao tác được lưu trên trình duyệt này.</span></div>
       <div id="notice" role="status"></div>
       <div id="screen"></div>
     </main>
   </div>
   <dialog id="entry" aria-labelledby="entry-title"></dialog>
-  <noscript>Bật JavaScript để sử dụng bản demo tương tác.</noscript>
+  <noscript>Bật JavaScript để sử dụng Sổ Tài Sản.</noscript>
 </body>
 </html>
